@@ -648,6 +648,10 @@ export interface PanelModelInput {
   /** The pages the FORMAT withholds from every vector on its page
    *  (`EditorConfig.hiddenShapePages`). */
   hiddenShapePages?: readonly SVGEditAction[];
+  /** Why the page's fills are not the user's to colour
+   *  (`EditorConfig.fillColorNote`): the Fill page's Color row is drawn
+   *  disabled with this line under it. */
+  fillColorNote?: string;
   /** Whether a shape may carry a pattern fill at all on this page. */
   shapePatternFills: boolean;
   /** The text tool's font families. */
@@ -677,7 +681,7 @@ export interface PanelModelInput {
  */
 export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
   const {
-    session, facts: f, visible, safeTop, hiddenShapePages, shapePatternFills, fonts,
+    session, facts: f, visible, safeTop, hiddenShapePages, fillColorNote, shapePatternFills, fonts,
     copiesSticky, hostPages, hiddenCommonActions, currentColor, svgFillSelectedStop,
     defaultFrameBackground,
   } = input;
@@ -964,8 +968,11 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
     onRemoveSvgPattern: svgPatternPresent ? onRemoveSvgPattern : undefined,
     // The fill's own colour, on the Fill page where it belongs — it
     // had no control at all there once the swatches moved to the
-    // shared Color page, which is the bug this row closes.
-    onSvgFillColor,
+    // shared Color page, which is the bug this row closes. A page whose
+    // fills are worn in a colour of its own (`fillColorNote`) has the row
+    // disabled, saying so, and nothing behind it.
+    onSvgFillColor: fillColorNote ? undefined : onSvgFillColor,
+    svgFillColorNote: fillColorNote,
     endpointsOpen: endpointsOpen && svgEditable,
     endpoints: selectedSvg ? endpointsModelOf(selectedSvg) : undefined,
     onEndpointsOpenChange,
@@ -987,7 +994,8 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
     onTransformCopiesPreview,
     copiesSticky,
     onCopiesSticky,
-    onPickSvgFillColor,
+    // …nor a picker behind its circle.
+    onPickSvgFillColor: fillColorNote ? undefined : onPickSvgFillColor,
     onShadowColor,
     onGlowColor,
     onBorderColor,

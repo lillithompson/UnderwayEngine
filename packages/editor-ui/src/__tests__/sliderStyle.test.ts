@@ -83,7 +83,7 @@ describe('the slider row', () => {
     // asks for the track and the circle alone — and is then exactly as
     // tall as the control, not a caption's worth taller.
     expect(bar).toContain('{hideLabel ? null : <Text style={styles.rowLabel}>{label}</Text>}');
-    expect(bar).toContain('style={hideLabel ? styles.rowBare : styles.row}');
+    expect(bar).toContain('style={[hideLabel ? styles.rowBare : styles.row, disabled ? styles.rowDisabled : null]}');
     expect(bar).toMatch(/rowBare:\s*\{\s*height:\s*SLIDER_CONTROL\s*\}/);
     // The name still reaches a screen reader through the trailing circle.
     expect(bar).toContain('accessibilityLabel={`${label} color, open picker`}');

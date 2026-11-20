@@ -396,6 +396,24 @@ describe('buildPanelModel', () => {
     expect(modelOf(multi).mode).toBe('multi');
   });
 
+  test('a page whose fills are coloured for it (fillColorNote) has the Fill page’s colour row say so and write nothing', () => {
+    const { session, shapeId } = populated();
+    const shape = select(session, shapeId);
+    // Ordinarily the row and its picker write the fill, and nothing is said.
+    const plain = modelOf(shape);
+    expect(plain.onSvgFillColor).toBeDefined();
+    expect(plain.onPickSvgFillColor).toBeDefined();
+    expect(plain.svgFillColorNote).toBeUndefined();
+    // A page that names why (DrawBots' Inkling page: every fill is worn in
+    // the pen's colour) has neither behind the row, and the line.
+    const noted = modelOf(shape, { fillColorNote: 'Fills use the pen color.' });
+    expect(noted.onSvgFillColor).toBeUndefined();
+    expect(noted.onPickSvgFillColor).toBeUndefined();
+    expect(noted.svgFillColorNote).toBe('Fills use the pen color.');
+    // The rest of the page is the fill's still: its opacity, add and remove.
+    expect(noted.onSvgFill).toBeDefined();
+  });
+
   test('Replace is offered for ONE unlocked image and nothing else', () => {
     const { session, imageId, shapeId } = populated();
     expect(modelOf(select(session, imageId)).onReplaceImage).toBeDefined();

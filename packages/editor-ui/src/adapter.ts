@@ -985,6 +985,11 @@ export interface ObjectPropertiesModel {
    *  one. Write the same field {@link onPickSvgFillColor}'s picker writes and
    *  the handle follows. */
   onSvgFillColor?(color: RGBLike, committed: boolean): void;
+  /** Why this page's fills are not the user's to colour (the format's
+   *  `fillColorNote`). Given, the Fill page's hue row is drawn DISABLED,
+   *  its colour the fill's own, with this line under it; it writes
+   *  nothing. */
+  svgFillColorNote?: string;
   /** Open the full-screen color picker for the fill — the hue row's trailing
    *  circle, where saturation, brightness and alpha live. Targets the solid
    *  color in Solid mode or `svgFill.stops[svgFill.selectedStop]` in gradient

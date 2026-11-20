@@ -256,6 +256,25 @@ describe('the pages have no chrome of their own', () => {
     }
   });
 
+  it('a Fill page whose host colours the fills (svgFillColorNote) draws its Color row disabled, with the host’s line under it', () => {
+    // The panel hands the note to the Fill page's TintBar…
+    const fill = PANEL.slice(PANEL.lastIndexOf("displaySub === 'svgFill'"));
+    expect(fill.slice(0, fill.indexOf('} else if ('))).toContain('colorNote={model.svgFillColorNote}');
+    // …which draws the row dimmed and touchless, showing the fill's colour,
+    // writing nothing, and the line as a Hint under it — ahead of the
+    // ordinary row, so a host that passes both is never offered the hue.
+    const tint = SRC('components', 'TintBar.tsx');
+    const noted = tint.indexOf('{solidOnly && colorNote ? (');
+    expect(noted).toBeGreaterThan(-1);
+    expect(tint.indexOf('solidOnly && onColor ? (')).toBeGreaterThan(noted);
+    expect(tint).toContain('<ColorSliderRow label="Color" color={shown.solid} disabled onColor={noColor} onOpenPicker={noPicker} />');
+    expect(tint).toContain('<Hint>{colorNote}</Hint>');
+    expect(BAR).toContain("pointerEvents={disabled ? 'none' : 'auto'}");
+    expect(BAR).toContain('rowDisabled: { opacity: 0.4 }');
+    // The page is measured with the line.
+    expect(PANEL).toContain('svgFillColorNote: !!model.svgFillColorNote,');
+  });
+
   it('the Crop page: no Mode label, no Replace, no resolution line — those are the Image page’s', () => {
     const crop = SRC('components', 'CropBar.tsx');
     // The Fill / Fit / Crop / Tile row names itself.

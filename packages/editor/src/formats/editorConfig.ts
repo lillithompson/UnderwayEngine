@@ -225,6 +225,11 @@ export interface CommonEditorConfig {
   shapeModalParametric?: boolean;
   shapeModalExtraSolids?: boolean;
   hiddenShapePages?: readonly ShapePropertyPage[];
+  /** A page whose fills are worn in a colour that is not theirs to choose
+   *  (DrawBots' Inkling page: every fill is worn in the pen's colour). The
+   *  Fill page's Color row is drawn disabled, with this line under it, and
+   *  writes nothing; its Opacity stays. Absent, the row sets the fill. */
+  fillColorNote?: string;
 }
 
 

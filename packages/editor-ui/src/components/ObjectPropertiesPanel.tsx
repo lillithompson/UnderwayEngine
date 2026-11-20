@@ -1523,6 +1523,9 @@ export function ObjectPropertiesPanel({
         // leaving an Opacity slider alone under the name of the thing it
         // could not colour.
         onColor={model.onSvgFillColor ? (color, committed) => model.onSvgFillColor?.(color, committed) : undefined}
+        // …or, where the host colours the fills itself, the row drawn
+        // disabled with the host's line saying why.
+        colorNote={model.svgFillColorNote}
         onChange={(t) => applySvgFill(t, false)}
         onCommit={(t) => applySvgFill(t, true)}
         onPickColor={() => model.onPickSvgFillColor?.()}
@@ -1929,7 +1932,9 @@ export function ObjectPropertiesPanel({
     opacityFade: !!model.onPickFadeColor,
     // Every hue row is counted exactly where its page will render it — the
     // page grows by a slider row when the host has that colour to write.
-    svgFillColor: !!model.onSvgFillColor,
+    svgFillColor: !!model.onSvgFillColor || !!model.svgFillColorNote,
+    // …and by the line under it where the row is drawn disabled.
+    svgFillColorNote: !!model.svgFillColorNote,
     // …and the Pattern page by the section showing: a mirror grid stands
     // two rows of square buttons where the tile's own section is a slider
     // and a button.

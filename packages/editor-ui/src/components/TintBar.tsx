@@ -21,7 +21,7 @@ import { PANEL_INK, PANEL_INK_DIM, PANEL_TRACK } from '../theme';
 import { CheckerboardFill, ColorSwatchFill } from './ColorSwatch';
 import { ROW_PILL } from '../logic/submenuHeight';
 import {
-  ACCENT, BarBody, ColorSliderRow, LABEL, PILL_CHEVRON, PILL_TRACK,
+  ACCENT, BarBody, ColorSliderRow, Hint, LABEL, PILL_CHEVRON, PILL_TRACK,
   SegmentedRow, SHEET_BG, SHEET_BORDER, SHEET_LABEL, SHEET_ROW_ACTIVE,
   SHEET_TEXT, SliderRow,
 } from './effectBar';
@@ -245,7 +245,7 @@ function BlendSheet({ current, onPick, onClose }: {
 }
 
 export function TintBar({
-  tint, solidOnly, onChange, onCommit, onColor, onPickColor, onAddStop, onSheetOpenChange,
+  tint, solidOnly, onChange, onCommit, onColor, colorNote, onPickColor, onAddStop, onSheetOpenChange,
 }: {
   /** Solid color only: the Type segmented control, the gradient rows and the
    *  Blend row are dropped, and every edit writes `type: 'solid'` and
@@ -267,6 +267,10 @@ export function TintBar({
    *  the panel's draft: the picker below changes it externally, and a row that
    *  read its own writes back would stand still while the object recoloured. */
   onColor?: (color: RGBLike, committed: boolean) => void;
+  /** Why the host colours the fill itself (with `solidOnly`): the Color row
+   *  is drawn DISABLED, showing the fill's colour, with this line under
+   *  it, and writes nothing — `onColor` is not read. */
+  colorNote?: string;
   /** Open the full colour picker — the hue row's trailing circle (saturation,
    *  brightness and alpha live there), and the gradient stop editor's swatch. */
   onPickColor: () => void;
@@ -331,7 +335,12 @@ export function TintBar({
             at the end opening the full picker. It sits HERE, on the page of
             the thing it colours, where it was a row of a shared Color page a
             tab away — a page called Fill that could not set the fill colour. */}
-        {solidOnly && onColor ? (
+        {solidOnly && colorNote ? (
+          <>
+            <ColorSliderRow label="Color" color={shown.solid} disabled onColor={noColor} onOpenPicker={noPicker} />
+            <Hint>{colorNote}</Hint>
+          </>
+        ) : solidOnly && onColor ? (
           <ColorSliderRow
             label="Color"
             color={shown.solid}
@@ -362,6 +371,10 @@ export function TintBar({
     </View>
   );
 }
+
+/** A disabled Color row's handlers: it writes nothing. */
+const noColor = (): void => {};
+const noPicker = (): void => {};
 
 // The stop handle diameter (design: 20pt).
 const STOP_HANDLE = 20;

@@ -386,6 +386,9 @@ export interface SubmenuHeightContext {
   /** Fill page: whether it shows the hue row above Opacity — exactly when the
    *  host offers a fill colour to write. */
   svgFillColor?: boolean;
+  /** …and whether that row is drawn disabled with a hint line under it
+   *  (the host's `svgFillColorNote`). */
+  svgFillColorNote?: boolean;
   /** Pattern page: which of its two sections is showing. The mirror grid
    *  stands two rows of square buttons tall where the Tile section is a
    *  slider and a button, so the page is measured by the section the way
@@ -532,7 +535,9 @@ export function submenuHeight(key: SubmenuKey, ctx: SubmenuHeightContext = {}): 
       // The Fill page is the Tint page solid-only (a shape's fill is always
       // one flat color at Normal blend): no Type control, no gradient rows,
       // no Blend row — the fill's own hue row, then how opaque it is.
-      return contentArea([...(ctx.svgFillColor ? [ROW_SLIDER] : []), ROW_SLIDER]);
+      return contentArea([
+        ...(ctx.svgFillColor ? [ROW_SLIDER] : []), ...(ctx.svgFillColorNote ? [HINT_HEIGHT] : []), ROW_SLIDER,
+      ]);
     case 'border':
       return contentArea(borderRows(ctx.borderRows));
     case 'stroke':

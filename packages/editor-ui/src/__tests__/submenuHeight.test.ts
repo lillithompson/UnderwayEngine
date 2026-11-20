@@ -42,6 +42,10 @@ describe('submenuHeight (a page’s content area)', () => {
     // the thing it colours, so each page grows a slider row for it.
     expect(submenuHeight('svgFill')).toBe(pageOf([ROW_SLIDER]));
     expect(submenuHeight('svgFill', { svgFillColor: true })).toBe(pageOf([ROW_SLIDER, ROW_SLIDER]));
+    // …and the hint under it where the row is drawn disabled (the host's
+    // svgFillColorNote).
+    expect(submenuHeight('svgFill', { svgFillColor: true, svgFillColorNote: true }))
+      .toBe(pageOf([ROW_SLIDER, HINT_HEIGHT, ROW_SLIDER]));
     // Width, Dash, (Color), Position — and no Radius: rounding is the
     // object's, so an image rounds itself on its Image page.
     expect(submenuHeight('border')).toBe(pageOf([ROW_SLIDER, ROW_SLIDER, ROW_SEGMENTED]));
