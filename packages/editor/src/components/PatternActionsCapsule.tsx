@@ -81,7 +81,7 @@ function bounceSpring(scale: Animated.Value, from: number): Animated.CompositeAn
  *  with nothing lighting up to say so, are felt to land.
  *  The word bounces, not the segment: the pill clips its segments, so a
  *  scaled segment would tear at the dividers. */
-function ActionSegment({ label, icon, muted, feedback, hug, onPress }: {
+function ActionSegment({ label, icon, muted, feedback, hug, onPress, onHold }: {
   label: string;
   /** A MaterialCommunityIcons name: the segment wears the GLYPH and keeps
    *  `label` as its accessibility name alone. DrawBot's transport pill is
@@ -99,6 +99,13 @@ function ActionSegment({ label, icon, muted, feedback, hug, onPress }: {
    *  with and would otherwise float a wide blank around one short word. */
   hug: boolean;
   onPress: () => void;
+  /** A HOLD of the segment does something a tap does not (DrawBot's
+   *  Reset: back to the file as it was opened). It is taken even while the
+   *  segment is muted — the tap's reason to be refused need not be the
+   *  hold's — so a muted segment with a hold stays pressable, and only its
+   *  tap is refused. Answered with a medium haptic: what it raises is an
+   *  ask, not the change. */
+  onHold?: () => void;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
   const anim = useRef<Animated.CompositeAnimation | null>(null);
@@ -112,13 +119,19 @@ function ActionSegment({ label, icon, muted, feedback, hug, onPress }: {
     }
     onPress();
   };
+  const hold = onHold
+    ? () => { triggerHaptic('medium'); onHold(); }
+    : undefined;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: muted }}
-      disabled={muted}
-      onPress={press}
+      accessibilityActions={hold ? [{ name: 'longpress' }] : undefined}
+      onAccessibilityAction={hold ? (e) => { if (e.nativeEvent.actionName === 'longpress') hold(); } : undefined}
+      disabled={muted && !hold}
+      onPress={muted ? undefined : press}
+      onLongPress={hold}
       style={({ pressed }) => [
         styles.segment,
         segmentWidthStyle(!!icon, hug),
@@ -155,6 +168,9 @@ export interface FloatingCapsuleAction<A extends string> {
   label: string;
   icon?: string;
   muted?: boolean;
+  /** A hold of this segment goes to the capsule's `onHold` (muted or not;
+   *  ActionSegment.onHold). Without it, a hold is a long tap. */
+  holdable?: boolean;
 }
 
 /** The floating capsule itself, action list supplied — the one chrome every
@@ -163,7 +179,7 @@ export interface FloatingCapsuleAction<A extends string> {
  *  both this component; only the words and the handler differ. */
 export function FloatingActionsCapsule<A extends string>({
   safeBottom, panelPx, actions, onAction, visible = true, pressFeedback = false, align = 'center',
-  hugLabels = false, bounceKey,
+  hugLabels = false, bounceKey, onHold,
 }: {
   safeBottom: number;
   /** Bottom-edge px the object-properties panel claims right now (its own
@@ -175,6 +191,8 @@ export function FloatingActionsCapsule<A extends string>({
    *  accessibility name (DrawBot's transport). */
   actions: readonly FloatingCapsuleAction<A>[];
   onAction: (action: A) => void;
+  /** A hold of a `holdable` segment (DrawBot's Reset). */
+  onHold?: (action: A) => void;
    /** False fades the capsule out (and back in), untouchable meanwhile —
    *  the selection Edit capsule's rule while the Edit sheet stands: it
    *  DISAPPEARS rather than riding the sheet's height, so the lift freezes
@@ -253,7 +271,7 @@ export function FloatingActionsCapsule<A extends string>({
       ]}
     >
       <Animated.View style={[styles.pill, { transform: [{ scale: pop }] }]}>
-        {actions.map(({ action, label, icon, muted }, i) => (
+        {actions.map(({ action, label, icon, muted, holdable }, i) => (
           <React.Fragment key={action}>
             {i > 0 ? <View style={styles.divider} /> : null}
             <ActionSegment
@@ -263,6 +281,7 @@ export function FloatingActionsCapsule<A extends string>({
               feedback={pressFeedback}
               hug={hugLabels}
               onPress={() => onAction(action)}
+              onHold={holdable && onHold ? () => onHold(action) : undefined}
             />
           </React.Fragment>
         ))}
