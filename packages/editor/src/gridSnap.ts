@@ -215,6 +215,45 @@ export function snapDragDelta(
 }
 
 /**
+ * One axis of {@link snapBoxToGrid}: a span from `start`, `extent` long,
+ * with each end on its nearest gridline, as [start, extent].
+ */
+function snapSpanToGrid(start: number, extent: number, gridLevel: number): [number, number] {
+  // `|| 0`: a coordinate rounded up to the origin from just under it is -0.
+  const lo = snapCellToCompGrid(start, gridLevel) || 0;
+  if (!(extent > 0)) return [lo, 0];
+  const hi = snapCellToCompGrid(start + extent, gridLevel);
+  if (hi > lo) return [lo, hi - lo];
+  // Both ends chose the one gridline: the grid square the span's middle is in.
+  const step = compSnapStep(gridLevel);
+  return [start + extent / 2 >= lo ? lo : lo - step, step];
+}
+
+/**
+ * A box landed on the grid WHOLE: each of its edges on the nearest gridline,
+ * so all four corners sit on grid intersections. What Straighten leaves of an
+ * upright box (editorSession's `buildStraightenSelectedMulti`), where a
+ * snapped drag lands one corner ({@link snapDragDelta}) and a snapped corner
+ * resize the corner under the finger. Always snaps: the caller is an action
+ * whose whole point is the grid, not a gesture the Grid Snap preference
+ * steers.
+ *
+ * Never thinner than one grid step. Two edges nearest the same gridline
+ * would close the box, so it takes the one grid square its middle lies in:
+ * the floor a snapped corner drag holds (CanvasSurface's `resizeMinCells`),
+ * and for the same reason, a box with no size being no box.
+ *
+ * An axis with NO extent stays flat and lands on its nearest gridline: the
+ * thin side of an H/V stroke, which there is nothing to open (the rule
+ * `scaleBboxAboutCenter` keeps for a pinch).
+ */
+export function snapBoxToGrid(bbox: CellBbox, gridLevel: number): CellBbox {
+  const [cellX, cellWidth] = snapSpanToGrid(bbox.cellX, bbox.cellWidth, gridLevel);
+  const [cellY, cellHeight] = snapSpanToGrid(bbox.cellY, bbox.cellHeight, gridLevel);
+  return { cellX, cellY, cellWidth, cellHeight };
+}
+
+/**
  * Creation is FREEFORM for every shape on the bar, snap or no snap: the box
  * is whatever the finger drew and the shape stretches to fill it — a wide
  * drag makes a wide ellipse, a tall drag a tall hexagon, and an arc dragged

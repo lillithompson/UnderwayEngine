@@ -7,8 +7,9 @@ import { LAYOUT_SHEET_ACTIONS, LAYOUT_SHEET_COLS } from './layoutSheetMeta';
 // The multi-selection's Layout options: where the members sit relative to
 // each other. Reached from the floating Group | Merge | Layout capsule: the
 // aligns the engine's builders serve, then Arrange in grid, and Straighten
-// (every member's turn to the nearest quarter). The table and its order
-// are layoutSheetMeta's.
+// (every member's turn to the nearest quarter and its box onto the visible
+// grid: editorSession's buildStraightenSelectedMulti). The table and its
+// order are layoutSheetMeta's.
 //
 // A SHEET rising from the bottom, as Blend, Shapes and Symmetry are — the
 // one shared grid sheet (ToolGridSheet), which owns the cells, their
@@ -42,7 +43,8 @@ export function LayoutModal({ visible, onAlign, onGrid, onStraighten, onDismiss,
   onAlign: (edge: AlignEdge) => void;
   /** Reflow the members into a grid — same one-tap-one-edit rule. */
   onGrid: () => void;
-  /** Turn every member to its nearest quarter — the same rule again. */
+  /** Square every member up and land it on the grid — the same rule
+   *  again. */
   onStraighten: () => void;
   onDismiss: () => void;
   /** Home-indicator clearance under the grid. */

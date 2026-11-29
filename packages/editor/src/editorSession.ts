@@ -171,6 +171,7 @@ import { DEFAULT_LINE_HEIGHT, measureTextBbox, TextLayoutOptions } from '@/engin
 import {
   type CellBbox, MIN_ARC_CELLS, NO_RESIZE_FLIP, type ResizeFlip, rotatedAabb, sameBbox,
 } from '@/editor/resizeMath';
+import { snapBoxToGrid, snapDragDelta } from './gridSnap';
 import { toRGB } from './activeColor';
 
 // PURE editor session reducer (no DOM). The UI layer owns gestures and
@@ -6659,6 +6660,125 @@ function squareLayoutUnit(state: CompositionState, unit: LayoutUnit): SessionEnt
 }
 
 /**
+ * Can a Layout action hand this leaf a box of another shape? Not a figure
+ * (it has no rescale path), not a node held to its aspect
+ * ({@link requiresUniformScale}: no one factor puts both its sides on the
+ * grid), and not type that sizes itself: an auto-size text's box is the
+ * app's, measured from its words ({@link keepsTextBbox}), so a box handed
+ * to it would end its hugging them and wrap a line the moment it came out
+ * narrower.
+ */
+function takesAnyBox(state: CompositionState, ref: CompItemRef): boolean {
+  if (!isRescalable(ref) || requiresUniformScale(state, ref.item.id)) return false;
+  return ref.kind !== 'text' || keepsTextBbox(ref.item);
+}
+
+/**
+ * …and is it drawn the same STRETCHED onto that box as resized onto it?
+ * A group's resize is a stretch: one transform on the group node, which
+ * every member is drawn through. A path and paint come out as their own
+ * resize would leave them. A picture, type and a repeating tile do not:
+ * their own resize reframes, reflows and re-tiles them, and a stretch
+ * draws them out of shape.
+ */
+function stretchesAsDrawn(state: CompositionState, id: string): boolean {
+  const ref = findItem(state, id);
+  if (!ref || !takesAnyBox(state, ref)) return false;
+  return ref.kind === 'paint' || (ref.kind === 'svg' && ref.item.tileMode !== 'repeat');
+}
+
+/** Do two boxes stand in the same place, to float noise ({@link tidy})?
+ *  What makes a second Straighten of a landed unit null: a box read back
+ *  off a resize can come out a rounding's width from the one asked for. */
+function sameBoxNearly(a: CellBbox, b: CellBbox): boolean {
+  return tidy(a.cellX - b.cellX) === 0 && tidy(a.cellY - b.cellY) === 0
+    && tidy(a.cellWidth - b.cellWidth) === 0 && tidy(a.cellHeight - b.cellHeight) === 0;
+}
+
+/** Slide a unit so the top-left corner of `box`, the box it stands in,
+ *  lands on the nearest grid intersection: where a snapped drag would
+ *  leave it (gridSnap's snapDragDelta). Null when it is there already. */
+function landLayoutUnitCorner(
+  state: CompositionState, unit: LayoutUnit, box: CellBbox,
+): SessionEntry | null {
+  const d = snapDragDelta(box, 0, 0, state.gridLevel, true);
+  const dx = tidy(d.dxCells);
+  const dy = tidy(d.dyCells);
+  return dx !== 0 || dy !== 0 ? moveLayoutUnit(state, unit, dx, dy) : null;
+}
+
+/**
+ * Land a unit that stands square on the VISIBLE grid (`state.gridLevel`,
+ * the one a snapped gesture lands on): the second half of Straighten.
+ *
+ * Where the unit can take a box of another shape, each edge of its box
+ * goes to the nearest gridline (gridSnap's snapBoxToGrid), so all four
+ * corners sit on intersections. A leaf takes it as its own corner resize
+ * ({@link buildResizeNode}: a path stretches, a picture is reframed, type
+ * reflows in the box its user drew), a group as the corner resize a group
+ * takes, one transform on its group node ({@link resizeBox}), so its
+ * members keep their places within it. A simple H/V line lands its STROKE
+ * and not the wider box it is selected by ({@link lineSelectionBox}),
+ * which stands half a step off the grid precisely so that the stroke can
+ * lie on it: both its ends on intersections, the stroke along a gridline.
+ *
+ * Where it cannot, it is moved instead, its top-left corner to the nearest
+ * intersection ({@link landLayoutUnitCorner}), and keeps its size: a leaf
+ * {@link takesAnyBox} refuses, a group holding one member a stretch would
+ * draw out of shape ({@link stretchesAsDrawn}), and a box with no extent
+ * on one axis, which nothing can scale.
+ *
+ * Null when the unit already stands there. A leaf still off the quarters
+ * is left as it is: the squaring before this turns everything that can be
+ * turned, and a box askew has no corners a gridline could take.
+ */
+function landLayoutUnit(state: CompositionState, unit: LayoutUnit): SessionEntry | null {
+  const leaf = layoutUnitLeaf(state, unit);
+  if (!leaf) {
+    const box = resolveMultiSelectionBox(state, unit.leaves);
+    if (!box) return null;
+    const stretches = box.cellWidth > 0 && box.cellHeight > 0
+      && unit.leaves.every((id) => stretchesAsDrawn(state, id));
+    if (!stretches) return landLayoutUnitCorner(state, unit, box);
+    const target = snapBoxToGrid(box, state.gridLevel);
+    if (sameBoxNearly(box, target)) return null;
+    const entry = resizeBox(state, unit.leaves, box, target);
+    return entry ? { entry } : null;
+  }
+  const base = nodeSelectionBaseBox(state, leaf);
+  const quarter = Math.round(base.angleDeg / 90);
+  if (Math.abs(base.angleDeg - quarter * 90) > 1e-6) return null;
+  // The box as it stands on the page, and back: the drawn rectangle is
+  // spelled upright and turned about its centre, so on an odd quarter its
+  // two sides change places.
+  const onPage = (b: CellBbox) => (quarter % 2 === 0 ? b : quarterTurnedBox(b));
+  const page = onPage(base.bbox);
+  if (!takesAnyBox(state, leaf)) return landLayoutUnitCorner(state, unit, page);
+  let target: CellBbox;
+  if (base.freeAxis) {
+    // A simple H/V line: flatten its straddle box onto the stroke down its
+    // middle, land that, and open the box again about where it landed. The
+    // stroke runs along the page's x when its own axis does and it stands
+    // on an even quarter, or when neither is so.
+    if ((base.freeAxis === 'x') === (quarter % 2 === 0)) {
+      const half = page.cellHeight / 2;
+      const stroke = snapBoxToGrid({ ...page, cellY: page.cellY + half, cellHeight: 0 }, state.gridLevel);
+      target = { ...stroke, cellY: stroke.cellY - half, cellHeight: page.cellHeight };
+    } else {
+      const half = page.cellWidth / 2;
+      const stroke = snapBoxToGrid({ ...page, cellX: page.cellX + half, cellWidth: 0 }, state.gridLevel);
+      target = { ...stroke, cellX: stroke.cellX - half, cellWidth: page.cellWidth };
+    }
+  } else if (page.cellWidth > 0 && page.cellHeight > 0) {
+    target = snapBoxToGrid(page, state.gridLevel);
+  } else {
+    return landLayoutUnitCorner(state, unit, page);
+  }
+  if (sameBoxNearly(page, target)) return null;
+  return buildResizeNode(state, unit.root, onPage(target));
+}
+
+/**
  * Lay a multi-selection out as a grid, anchored at the top-left corner of its
  * own combined box. The members are sorted by rendered height (shortest
  * first) and packed left-to-right into top-aligned rows cut to equal WIDTH
@@ -6778,19 +6898,43 @@ export function buildGridSelectedMulti<TDoc = undefined>(
 }
 
 /**
- * Straighten a multi-selection: every unit's turn goes to the nearest
- * quarter (0, 90, 180 or 270), about its own centre, and nothing else
- * changes — the squaring-up a grid does, without the grid. A wholly
- * selected group turns as one piece (layoutUnits), so its members keep
- * their places within it; locked members sit it out. One undo entry;
- * null when everything already stands on a quarter.
+ * Straighten a multi-selection: every unit is squared up and put on the
+ * grid. Its turn goes to the nearest quarter (0, 90, 180 or 270), about
+ * its own centre — the squaring-up a grid does, without the grid — and
+ * then its box is landed on the composition's VISIBLE grid, every corner
+ * on an intersection where the unit can take the box that asks for
+ * ({@link landLayoutUnit}, which says what happens where it cannot). So
+ * what it leaves lines up with the page and with the gridlines both.
+ *
+ * It does not ask the Grid Snap preference. That steers where a GESTURE
+ * lands, and this is an action whose whole point is the grid: it does the
+ * same with the preference off.
+ *
+ * A wholly selected group is one piece (layoutUnits): it turns and lands
+ * as its group node, so its members keep their places within it, and it
+ * is the piece's box that lands, not each member's. Locked members sit it
+ * out. So do the host's own items, whose document this builder is not
+ * handed: they stand by their host's rules for a grid (DrawBot's Inklings
+ * by their cells, its tiles on their lattice), not by a box.
+ *
+ * The landing is built on the SQUARED state, as a grid's move is built on
+ * the unturned one ({@link buildGridSelectedMulti}): the turn changes the
+ * box that is landed. One undo entry; null when everything already stands
+ * square and on the grid.
  */
 export function buildStraightenSelectedMulti(
   state: CompositionState,
   ids: readonly string[],
 ): SessionEntry | null {
   const units = new Map(layoutUnits(state, ids).map((u) => [u.root, u]));
-  return buildForEachNode(state, [...units.keys()], (cur, root) => squareLayoutUnit(cur, units.get(root)!));
+  return buildForEachNode(state, [...units.keys()], (cur, root) => {
+    const unit = units.get(root)!;
+    const unturn = squareLayoutUnit(cur, unit);
+    const square = unturn ? applyCompOps(cur, unturn.entry) : cur;
+    const land = landLayoutUnit(square, unit);
+    const entry: CompUndoOp[] = [...(unturn?.entry ?? []), ...(land?.entry ?? [])];
+    return entry.length > 0 ? { entry } : null;
+  });
 }
 
 /** A delta under float noise is no delta. */
@@ -6812,7 +6956,13 @@ function nearestQuarterDeg(deg: number): number {
 function squaredBox(state: CompositionState, ref: CompItemRef): CellBbox {
   const { bbox, angleDeg } = nodeSelectionBaseBox(state, ref);
   const quarter = ((Math.round(angleDeg / 90) % 4) + 4) % 4;
-  if (quarter % 2 === 0) return bbox;
+  return quarter % 2 === 0 ? bbox : quarterTurnedBox(bbox);
+}
+
+/** A box a quarter turn on, about its own centre: its two sides change
+ *  places. Its own inverse, so it is also the way back from the box a
+ *  quarter-turned node stands in to the upright one it is spelled as. */
+function quarterTurnedBox(bbox: CellBbox): CellBbox {
   const cx = bbox.cellX + bbox.cellWidth / 2;
   const cy = bbox.cellY + bbox.cellHeight / 2;
   return {
