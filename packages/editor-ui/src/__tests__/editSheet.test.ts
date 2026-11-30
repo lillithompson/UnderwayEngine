@@ -271,8 +271,11 @@ describe('the pages have no chrome of their own', () => {
     expect(tint).toContain('<Hint>{colorNote}</Hint>');
     expect(BAR).toContain("pointerEvents={disabled ? 'none' : 'auto'}");
     expect(BAR).toContain('rowDisabled: { opacity: 0.4 }');
-    // The page is measured with the line.
+    // The page is measured with the line, and with its Color row: the
+    // note takes onSvgFillColor off the model, so the row is counted by
+    // the note as well, or the page would be measured a slider short.
     expect(PANEL).toContain('svgFillColorNote: !!model.svgFillColorNote,');
+    expect(PANEL).toContain('svgFillColor: !!model.onSvgFillColor || !!model.svgFillColorNote,');
   });
 
   it('the Crop page: no Mode label, no Replace, no resolution line — those are the Image page’s', () => {
