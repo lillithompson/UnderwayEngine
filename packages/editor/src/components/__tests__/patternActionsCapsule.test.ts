@@ -19,7 +19,7 @@ describe('the pattern actions capsule', () => {
     expect(PATTERN_GRID_ACTIONS.map((a) => a.action)).toEqual(['flood', 'reconcile', 'clear']);
     expect(patternGridActionsFor(false)).toBe(PATTERN_GRID_ACTIONS);
     expect(patternGridActionsFor(true).map((a) => a.action)).toEqual(['flood', 'clear']);
-    expect(CAPSULE).toContain('{actions.map(({ action, label, icon, muted }, i) => (');
+    expect(CAPSULE).toContain('{actions.map(({ action, label, icon, muted, holdable }, i) => (');
     expect(CAPSULE).toContain('actions={patternGridActionsFor(!!shapeFill)}');
     expect(CAPSULE).not.toContain('onToggleReconcile');
   });
@@ -155,7 +155,9 @@ describe('a muted segment holds its seat, greyed, and refuses the press', () => 
   test('the action carries `muted` down to its segment, which is disabled and says so', () => {
     expect(CAPSULE).toContain('muted?: boolean;');
     expect(CAPSULE).toContain('muted={!!muted}');
-    expect(CAPSULE).toContain('disabled={muted}');
+    // Disabled unless it has a hold to take; its tap is refused either way.
+    expect(CAPSULE).toContain('disabled={muted && !hold}');
+    expect(CAPSULE).toContain('onPress={muted ? undefined : press}');
     expect(CAPSULE).toContain('accessibilityState={{ disabled: muted }}');
   });
 
@@ -163,5 +165,20 @@ describe('a muted segment holds its seat, greyed, and refuses the press', () => 
     expect(CAPSULE).toContain('segmentMuted: { backgroundColor: FLOATING_CAPSULE_MUTED_BG },');
     expect(CAPSULE).toContain('labelMuted: { color: FLOATING_CAPSULE_INK_MUTED },');
     expect(CAPSULE).toContain('muted && styles.segmentMuted,');
+  });
+});
+
+describe('a holdable segment takes a hold (DrawBot\u2019s Reset)', () => {
+  test('a hold goes to onHold, only for a segment marked holdable', () => {
+    expect(CAPSULE).toContain('holdable?: boolean;');
+    expect(CAPSULE).toContain('onHold?: (action: A) => void;');
+    expect(CAPSULE).toContain('onHold={holdable && onHold ? () => onHold(action) : undefined}');
+    expect(CAPSULE).toContain('onLongPress={hold}');
+  });
+
+  test('it is felt, taken muted or not, and reachable by a screen reader', () => {
+    expect(CAPSULE).toMatch(/const hold = onHold\n\s*\? \(\) => \{ triggerHaptic\('medium'\); onHold\(\); \}\n\s*: undefined;/);
+    expect(CAPSULE).toContain("accessibilityActions={hold ? [{ name: 'longpress' }] : undefined}");
+    expect(CAPSULE).toContain("if (e.nativeEvent.actionName === 'longpress') hold();");
   });
 });
