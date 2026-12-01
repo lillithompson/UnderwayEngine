@@ -169,6 +169,12 @@ export default function WebViewShell({
   // callback. A live surface round-trips in ~one frame; a dead one fails to
   // tick the paint loop and the watchdog reloads the WebView. Short / healthy
   // resumes never ping and stay completely undisturbed.
+  //
+  // iOS's memory warning goes the same way, as MEMORY_WARNING (DrawBots
+  // report 02c92cea): the WebContent process is the one jetsam takes, and
+  // only the page knows what it holds that it could make again. Nothing
+  // listened for it before, so the page never shed a cache before it was
+  // killed. A page that does not listen for it hears nothing.
   const backgroundedAtRef = useRef<number | null>(null);
   const pendingNonceRef = useRef<string | null>(null);
   const watchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -212,8 +218,13 @@ export default function WebViewShell({
         webViewRef.current?.reload();
       }, WATCHDOG_MS);
     });
+    const memory = AppState.addEventListener('memoryWarning', () => {
+      console.log('[webViewShell] memory warning');
+      sendToWeb({ type: 'MEMORY_WARNING' });
+    });
     return () => {
       sub.remove();
+      memory.remove();
       clearWatchdog();
     };
   }, [webReady, sendToWeb, clearWatchdog]);
