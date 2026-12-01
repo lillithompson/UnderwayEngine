@@ -1,10 +1,12 @@
 import { Platform, Share } from 'react-native';
-import { writeCacheFile, type CameraRollResult } from './cameraRoll';
+import { copyToCacheFile, writeCacheFile, type CameraRollResult } from './cameraRoll';
 
 // Native "share this image" — the OS share sheet, so the picture can go to
 // Messages, WhatsApp, Mail, or anything else the user has installed. The
 // sibling of cameraRoll.ts's save: same bytes, same cache file (writeCacheFile
-// is shared), different destination.
+// is shared), different destination — and, like the save, a variant for an
+// image the app already keeps as a file (shareImageFromFile), shared
+// without being read.
 //
 // Native only — it require()s expo-sharing and hands the OS a file:// uri,
 // neither of which a browser has. Web callers share through the Web Share API
@@ -34,8 +36,34 @@ export async function shareImageFile(
   mimeType: string,
   message: string,
 ): Promise<CameraRollResult> {
+  return shareCacheFile(() => writeCacheFile(base64Data, filename), mimeType, message);
+}
+
+/**
+ * {@link shareImageFile} for an image the app keeps as a file: the file at
+ * `sourceUri` is copied into the cache under `filename`
+ * (cameraRoll.copyToCacheFile — the attachment is named for what it is, not
+ * for where the app keeps it) and shared, never read. The same sheet, the
+ * same results, never throws; a source that is not there comes back as
+ * `{ success: false, error }`.
+ */
+export async function shareImageFromFile(
+  sourceUri: string,
+  filename: string,
+  mimeType: string,
+  message: string,
+): Promise<CameraRollResult> {
+  return shareCacheFile(() => copyToCacheFile(sourceUri, filename), mimeType, message);
+}
+
+/** The share itself, given how to put the image in the cache. */
+async function shareCacheFile(
+  cacheFile: () => string,
+  mimeType: string,
+  message: string,
+): Promise<CameraRollResult> {
   try {
-    const uri = writeCacheFile(base64Data, filename);
+    const uri = cacheFile();
 
     if (Platform.OS === 'ios') {
       const result = await Share.share(message ? { message, url: uri } : { url: uri });

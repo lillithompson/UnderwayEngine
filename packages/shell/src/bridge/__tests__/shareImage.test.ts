@@ -1,18 +1,12 @@
-// Stubs for the lazily-require()d natives, registered before the import.
-const mockWrite = jest.fn();
-const mockCreate = jest.fn();
+// The disk is a Map (memoryFileSystem.test-utils); the share sheets are
+// stubs. The natives are require()d lazily, so the mocks are registered
+// before the import.
 const mockShare = jest.fn();
 const mockShareAsync = jest.fn();
 const mockIsAvailable = jest.fn();
 
-jest.mock('expo-file-system', () => ({
-  Paths: { cache: '/mock-cache' },
-  File: jest.fn().mockImplementation((_dir: string, name: string) => ({
-    create: mockCreate,
-    write: mockWrite,
-    uri: `file:///mock-cache/${name}`,
-  })),
-}));
+jest.mock('expo-file-system', () =>
+  require('./memoryFileSystem.test-utils').memoryFileSystem());
 
 jest.mock('expo-sharing', () => ({
   isAvailableAsync: () => mockIsAvailable(),
@@ -29,14 +23,16 @@ jest.mock('react-native', () => ({
 }));
 
 import { Platform } from 'react-native';
-import { shareImageFile } from '../shareImage';
+import { shareImageFile, shareImageFromFile } from '../shareImage';
+import { MEMORY_CACHE, MEMORY_DOCUMENTS, memoryDisk, resetMemoryDisk } from './memoryFileSystem.test-utils';
 
 // Handing a page to the OS share sheet. Like the camera-roll save beside it,
 // this must never throw — the caller decides how to surface a failure.
 
+const cached = (name: string): string => `${MEMORY_CACHE}/${name}`;
+
 beforeEach(() => {
-  mockWrite.mockClear();
-  mockCreate.mockClear();
+  resetMemoryDisk();
   mockShare.mockClear().mockResolvedValue({ action: 'sharedAction' });
   mockShareAsync.mockClear().mockResolvedValue(undefined);
   mockIsAvailable.mockClear().mockResolvedValue(true);
@@ -50,16 +46,16 @@ describe('shareImageFile on iOS', () => {
     const result = await shareImageFile('dGVzdA==', 'page.png', 'image/png', 'Look — get the app');
 
     expect(result).toEqual({ success: true });
-    expect(mockWrite).toHaveBeenCalledWith('dGVzdA==', { encoding: 'base64' });
+    expect(memoryDisk.files.get(cached('page.png'))).toBe('dGVzdA==');
     expect(mockShare).toHaveBeenCalledWith({
       message: 'Look — get the app',
-      url: 'file:///mock-cache/page.png',
+      url: cached('page.png'),
     });
   });
 
   test('an empty message shares the file alone, so Drive saves one file', async () => {
     await shareImageFile('dGVzdA==', 'page.png', 'image/png', '');
-    expect(mockShare).toHaveBeenCalledWith({ url: 'file:///mock-cache/page.png' });
+    expect(mockShare).toHaveBeenCalledWith({ url: cached('page.png') });
   });
 
   test('a dismissed sheet is cancelled, not a failure', async () => {
@@ -72,8 +68,8 @@ describe('shareImageFile on iOS', () => {
 
   test('overwrites a same-named cache file rather than failing the second share', async () => {
     await shareImageFile('dGVzdA==', 'page.png', 'image/png', 'hi');
-    await shareImageFile('dGVzdA==', 'page.png', 'image/png', 'hi');
-    expect(mockCreate).toHaveBeenNthCalledWith(2, { overwrite: true });
+    expect(await shareImageFile('bmV3', 'page.png', 'image/png', 'hi')).toEqual({ success: true });
+    expect(memoryDisk.files.get(cached('page.png'))).toBe('bmV3');
     expect(mockShare).toHaveBeenCalledTimes(2);
   });
 });
@@ -88,7 +84,7 @@ describe('shareImageFile elsewhere', () => {
 
     expect(result).toEqual({ success: true });
     expect(mockShare).not.toHaveBeenCalled();
-    expect(mockShareAsync).toHaveBeenCalledWith('file:///mock-cache/page.jpg', {
+    expect(mockShareAsync).toHaveBeenCalledWith(cached('page.jpg'), {
       mimeType: 'image/jpeg',
       dialogTitle: 'Look',
     });
@@ -119,5 +115,42 @@ describe('failures', () => {
     mockShare.mockRejectedValue('nope');
     const result = await shareImageFile('dGVzdA==', 'page.png', 'image/png', 'hi');
     expect(result).toEqual({ success: false, error: 'nope' });
+  });
+});
+
+describe('shareImageFromFile', () => {
+  const SOURCE = `${MEMORY_DOCUMENTS}/pictures/a.view.1.jpg`;
+
+  test('shares a copy in the cache under the share’s name, with the message — the bytes never read', async () => {
+    memoryDisk.files.set(SOURCE, 'VklFVw==');
+
+    expect(await shareImageFromFile(SOURCE, 'page-2026-12-01.jpg', 'image/jpeg', 'Look')).toEqual({ success: true });
+
+    // The attachment is named for what it is, not for where the app keeps it.
+    expect(mockShare).toHaveBeenCalledWith({ message: 'Look', url: cached('page-2026-12-01.jpg') });
+    expect(memoryDisk.files.get(cached('page-2026-12-01.jpg'))).toBe('VklFVw==');
+    expect(memoryDisk.files.get(SOURCE)).toBe('VklFVw==');
+    expect(memoryDisk.calls).toMatchObject({ read: 0, write: 0, copy: 1 });
+  });
+
+  test('a second share of the same name replaces the copy', async () => {
+    memoryDisk.files.set(SOURCE, 'VklFVw==');
+    memoryDisk.files.set(cached('page.jpg'), 'b2xk');
+    expect(await shareImageFromFile(SOURCE, 'page.jpg', 'image/jpeg', '')).toEqual({ success: true });
+    expect(mockShare).toHaveBeenCalledWith({ url: cached('page.jpg') });
+    expect(memoryDisk.files.get(cached('page.jpg'))).toBe('VklFVw==');
+  });
+
+  test('elsewhere it goes through expo-sharing with the file’s real type, as the bytes’ share does', async () => {
+    (Platform as { OS: string }).OS = 'android';
+    memoryDisk.files.set(SOURCE, 'VklFVw==');
+    expect(await shareImageFromFile(SOURCE, 'page.jpg', 'image/jpeg', 'Look')).toEqual({ success: true });
+    expect(mockShareAsync).toHaveBeenCalledWith(cached('page.jpg'), { mimeType: 'image/jpeg', dialogTitle: 'Look' });
+  });
+
+  test('a source that is not there is an error result, not a rejection, and no sheet', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(shareImageFromFile(SOURCE, 'page.jpg', 'image/jpeg', 'hi')).resolves.toEqual({ success: false, error: 'no such file' });
+    expect(mockShare).not.toHaveBeenCalled();
   });
 });
