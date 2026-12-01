@@ -78,6 +78,30 @@ const levels = createRasterLruCache<DecodeLevel>(DECODE_BUDGET_BYTES, (_key, lev
  *  size cause one re-encode. */
 const inFlight = new Map<string, Promise<DecodeLevel | null>>();
 
+/**
+ * The levels each mounted canvas draws right now, by canvas: its settled
+ * plans' visible nodes (`imageDrawLevels.drawnLevelKeys`), said again at
+ * every settle. A purge spares them (report 1b845b0c). It would free their
+ * encoded bytes, not the pixels on screen, which the <img> drawing them
+ * decoded; and the canvas, finding the level gone at its next render, would
+ * draw the node from its display copy, up to sixteen times the level's
+ * decoded bitmap, until the next camera settle made the level again.
+ */
+const drawnByCanvas = new Map<object, ReadonlySet<string>>();
+
+/** Say which levels `canvas` draws now ({@link decodeLevelKey}s), replacing
+ *  what it said before; null as it stops drawing (it unmounts). */
+export function setDrawnDecodeLevels(canvas: object, keys: ReadonlySet<string> | null): void {
+  if (keys) drawnByCanvas.set(canvas, keys);
+  else drawnByCanvas.delete(canvas);
+}
+
+/** Does any mounted canvas draw the level at `key`? */
+function drawnNow(key: string): boolean {
+  for (const keys of drawnByCanvas.values()) if (keys.has(key)) return true;
+  return false;
+}
+
 /** The level if it is already made, else null — the synchronous question
  *  the render path asks, so it can draw the display copy this frame and
  *  swap when the level lands. */
@@ -174,14 +198,27 @@ async function generateLevel(
 }
 
 /**
- * Drop every level, revoking the object URLs with them — for a memory
- * warning, a teardown, or a page closing.
+ * Drop every level no mounted canvas draws, revoking the object URLs with
+ * them, and say how many went: for a memory warning or the app sent to the
+ * background (a host app's memory shed, DrawBots' among them), a canvas
+ * unmounting, a page closing. With no canvas mounted, that is every level.
  *
  * Safe at any moment: levels are derived, and the display copy they come
- * from is untouched.
+ * from is untouched. The levels a canvas draws stay
+ * ({@link setDrawnDecodeLevels}), so a purge never moves a node onto its
+ * display copy; the ones it drops are the zooms visited and left, and the
+ * nodes culled since.
+ *
+ * What a level holds is its ENCODED bytes, twice (the array here and the
+ * Blob behind its URL), not the decoded size the budget counts it at: a
+ * 256 px level of a detailed photo is about 31 KB against the 256 KB
+ * counted, 7 to 11 times less from 128 to 512 px, and a PNG level of a
+ * cutout 4 to 6 times less (Chromium, 2026-12-01, report 1b845b0c). So a
+ * budget's worth of JPEG levels is about 2 to 3.5 MB held twice. The
+ * decoded pixels are the <img> elements', for the browser to let go of.
  */
-export function purgeDecodeLevels(): void {
-  levels.clear();
+export function purgeDecodeLevels(): number {
+  return levels.retainOnly(drawnNow);
 }
 
 /** Drop every level of ONE asset — for a photo replaced or deleted, where

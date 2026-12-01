@@ -14,7 +14,8 @@
  * A value that OWNS something outside the heap — an object URL, a GPU
  * texture — passes an `onEvict`, because eviction is otherwise silent and
  * the thing it owns is leaked. It fires for every way an entry leaves:
- * eviction, replacement, `delete`, `invalidateOwner` and `clear`.
+ * eviction, replacement, `delete`, `invalidateOwner`, `retainOnly` and
+ * `clear`.
  */
 
 interface LruSlot<V> {
@@ -35,6 +36,9 @@ export interface RasterLruCache<V> {
   set(key: string, ownerId: string, bytes: number, value: V): void;
   /** Drop every entry whose ownerId matches. Returns entries dropped. */
   invalidateOwner(ownerId: string): number;
+  /** Drop every entry whose key `keep` refuses, oldest first. Returns
+   *  entries dropped. */
+  retainOnly(keep: (key: string) => boolean): number;
   delete(key: string): boolean;
   clear(): void;
   totalBytes(): number;
@@ -67,6 +71,17 @@ export function createRasterLruCache<V>(
     return bytes <= budgetBytes && map.size <= entryCap;
   }
 
+  /** Drop every entry `test` picks, oldest first; how many it dropped. */
+  function dropWhere(test: (key: string, slot: LruSlot<V>) => boolean): number {
+    let dropped = 0;
+    for (const [key, slot] of Array.from(map.entries())) {
+      if (!test(key, slot)) continue;
+      drop(key, slot);
+      dropped++;
+    }
+    return dropped;
+  }
+
   function evictToFit(protectedKey: string): void {
     if (fits()) return;
     for (const [key, slot] of map) {
@@ -96,13 +111,10 @@ export function createRasterLruCache<V>(
       evictToFit(key);
     },
     invalidateOwner(ownerId) {
-      let dropped = 0;
-      for (const [key, slot] of Array.from(map.entries())) {
-        if (slot.ownerId !== ownerId) continue;
-        drop(key, slot);
-        dropped++;
-      }
-      return dropped;
+      return dropWhere((_key, slot) => slot.ownerId === ownerId);
+    },
+    retainOnly(keep) {
+      return dropWhere((key) => !keep(key));
     },
     delete(key) {
       const slot = map.get(key);

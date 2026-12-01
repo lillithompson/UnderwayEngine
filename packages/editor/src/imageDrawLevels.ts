@@ -122,6 +122,21 @@ export function levelUrlFor(
 }
 
 /**
+ * The levels a canvas drawing these plans shows: one key per visible node's
+ * planned level. Said to the level cache at every settle
+ * (`setDrawnDecodeLevels`), so a purge (a memory warning's) spares what is
+ * on screen and drops the zooms left behind. A key that names no level (the
+ * node draws its display copy) spares nothing, and costs nothing.
+ */
+export function drawnLevelKeys(plans: Map<string, ImageDrawPlan>): Set<string> {
+  const keys = new Set<string>();
+  for (const plan of plans.values()) {
+    if (plan.visible) keys.add(decodeLevelKey(plan.imageId, plan.edge));
+  }
+  return keys;
+}
+
+/**
  * Make the levels a plan asked for that are not made yet, and report
  * whether any landed — the caller re-renders once, on that, rather than on
  * each one.

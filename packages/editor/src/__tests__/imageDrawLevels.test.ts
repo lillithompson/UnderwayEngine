@@ -1,5 +1,9 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import type { Camera, ImageObject, Viewport } from '@/engine/types';
-import { drawnEdgePx, levelUrlFor, nodeInView, planImageDraws, warmDrawLevels } from '../imageDrawLevels';
+import {
+  drawnEdgePx, drawnLevelKeys, levelUrlFor, nodeInView, planImageDraws, warmDrawLevels,
+} from '../imageDrawLevels';
 
 // Which source each image on the canvas draws from, and which draws at all.
 // What the compositor allocates for a drawn photo is width × height × 4 off
@@ -106,6 +110,48 @@ describe('levelUrlFor', () => {
   it('a node with no plan yet draws the display copy', () => {
     expect(levelUrlFor(undefined, 'blob:display')).toBe('blob:display');
     expect(levelUrlFor(undefined, undefined)).toBeUndefined();
+  });
+});
+
+// Report 1b845b0c: a purge (a memory warning's) spares the levels a
+// canvas draws, so it never moves a node onto its display copy. The canvas
+// says which those are at each settle.
+describe('drawnLevelKeys', () => {
+  it('names each visible node’s planned level, once however many nodes draw it', () => {
+    const nodes = [image({ id: 'a' }), image({ id: 'b' }), image({ id: 'c', imageId: 'imgblob_c' })];
+    const keys = drawnLevelKeys(planImageDraws(nodes, CAMERA, VIEWPORT));
+    expect(Array.from(keys).sort()).toEqual(['imgblob_a@128', 'imgblob_c@128']);
+  });
+
+  it('names nothing for a node the camera cannot see: it draws nothing', () => {
+    const near = Array.from({ length: 5 }, (_, i) => image({ id: `near_${i}`, cellX: i * 2 }));
+    const far = image({ id: 'far', imageId: 'imgblob_far', cellX: 9000, cellY: 9000 });
+    const keys = drawnLevelKeys(planImageDraws([...near, far], CAMERA, VIEWPORT));
+    expect(Array.from(keys)).toEqual(['imgblob_a@128']);
+  });
+
+  it('an empty page draws no level', () => {
+    expect(drawnLevelKeys(new Map()).size).toBe(0);
+  });
+});
+
+describe('CanvasSurface: what it draws, said to the level cache', () => {
+  const src = readFileSync(join(__dirname, '..', 'components', 'CanvasSurface.tsx'), 'utf8');
+
+  it('one token per canvas, made once, names its levels at every settle and none on an empty page', () => {
+    expect(src).toContain('const [levelCanvas] = useState<object>(() => ({}));');
+    const settle = src.slice(src.indexOf('const settleDrawLevels = useCallback('), src.indexOf('}, DRAW_LEVEL_SETTLE_MS);'));
+    expect(settle).toContain('if (images.length === 0) {\n        setDrawnDecodeLevels(levelCanvas, null);\n        return;\n      }');
+    // Named before the plans render, so no render draws a level a purge
+    // could take without sparing it.
+    const said = settle.indexOf('setDrawnDecodeLevels(levelCanvas, drawnLevelKeys(plans));');
+    expect(said).toBeGreaterThan(-1);
+    expect(said).toBeLessThan(settle.indexOf('setDrawPlans(plans);'));
+  });
+
+  it('unmounting, it stops drawing them before it purges, so a canvas still mounted keeps its own', () => {
+    expect(src).toContain('    setDrawnDecodeLevels(levelCanvas, null);\n    purgeDecodeLevels();\n  }, []);');
+    expect(src.match(/setDrawnDecodeLevels\(/g)).toHaveLength(3);
   });
 });
 

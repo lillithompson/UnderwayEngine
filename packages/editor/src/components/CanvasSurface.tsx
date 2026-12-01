@@ -70,9 +70,9 @@ import {
   worldToScreen,
   zoomAboutPoint,
 } from '../cameraMath';
-import { purgeDecodeLevels } from '@/engine/imageDecodeLevels';
+import { purgeDecodeLevels, setDrawnDecodeLevels } from '@/engine/imageDecodeLevels';
 import {
-  levelUrlFor, planImageDraws, warmDrawLevels, type ImageDrawPlan,
+  drawnLevelKeys, levelUrlFor, planImageDraws, warmDrawLevels, type ImageDrawPlan,
 } from '../imageDrawLevels';
 import {
   EditorSession,
@@ -1677,13 +1677,18 @@ export function CanvasSurface({
     }
     return urls;
   }, [state.images, state.imageBlobs]);
+  /** This canvas, to the level cache: what it names at each settle as the
+   *  levels it draws, which a purge spares (imageDecodeLevels). */
+  const [levelCanvas] = useState<object>(() => ({}));
   useEffect(() => () => {
     for (const url of urlCacheRef.current.values()) {
       try { URL.revokeObjectURL(url); } catch { /* ignore */ }
     }
     urlCacheRef.current.clear();
     // The derived draw levels go with the page (imageDecodeLevels): they are
-    // pure derived data, and the next page has no use for them.
+    // pure derived data, and the next page has no use for them. All of them
+    // but those another canvas still mounted draws.
+    setDrawnDecodeLevels(levelCanvas, null);
     purgeDecodeLevels();
   }, []);
 
@@ -1706,8 +1711,14 @@ export function CanvasSurface({
       settleTimerRef.current = null;
       const s = stateRef.current;
       const images = s.images ?? [];
-      if (images.length === 0) return;
+      if (images.length === 0) {
+        setDrawnDecodeLevels(levelCanvas, null);
+        return;
+      }
       const plans = planImageDraws(images, liveCameraRef.current, s.viewport);
+      // What this canvas draws from now on, so a purge (a memory warning's)
+      // spares it: the levels it shows stay, the zooms it left go.
+      setDrawnDecodeLevels(levelCanvas, drawnLevelKeys(plans));
       setDrawPlans(plans);
       // …and make what the plan asked for; one re-render when any lands.
       void warmDrawLevels(plans, images, s.imageBlobs ?? {}).then((landed) => {

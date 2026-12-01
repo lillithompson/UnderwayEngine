@@ -165,3 +165,29 @@ describe('createRasterLruCache owner invalidation', () => {
     expect(lru.peek('a')).toBe('A');
   });
 });
+
+describe('createRasterLruCache retainOnly', () => {
+  test('drops every entry the predicate refuses, keeps the rest, and settles the bytes', () => {
+    const evicted: string[] = [];
+    const lru = createRasterLruCache<string>(100, (key) => evicted.push(key));
+    lru.set('a', 'nodeA', 10, 'A');
+    lru.set('b', 'nodeA', 20, 'B');
+    lru.set('c', 'nodeB', 30, 'C');
+    expect(lru.retainOnly((key) => key === 'b')).toBe(2);
+    expect(evicted).toEqual(['a', 'c']);
+    expect(lru.peek('b')).toBe('B');
+    expect(lru.entryCount()).toBe(1);
+    expect(lru.totalBytes()).toBe(20);
+  });
+
+  test('keeping everything drops nothing; keeping nothing empties it', () => {
+    const lru = createRasterLruCache<string>(100);
+    lru.set('a', 'nodeA', 10, 'A');
+    lru.set('b', 'nodeB', 10, 'B');
+    expect(lru.retainOnly(() => true)).toBe(0);
+    expect(lru.entryCount()).toBe(2);
+    expect(lru.retainOnly(() => false)).toBe(2);
+    expect(lru.entryCount()).toBe(0);
+    expect(lru.totalBytes()).toBe(0);
+  });
+});
