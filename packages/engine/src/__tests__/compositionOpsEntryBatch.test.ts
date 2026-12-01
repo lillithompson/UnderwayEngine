@@ -13,57 +13,12 @@
 
 import * as sceneGraph from '../sceneGraph';
 import {
-  applyCompOps, revertCompOps, buildRemoveObjectOp, buildRemoveObjectOps,
-  computeSVGBbox, deriveSceneOrderFromKindArrays, withSceneGraph,
+  applyCompOps, revertCompOps, buildRemoveObjectOp, buildRemoveObjectOps, withSceneGraph,
 } from '../compositionOps';
 import { invertOnGraph, legacyOpToSceneOps, travelsAsContent } from '../legacyOpBridge';
 import { worldSnapshot } from '../worldSnapshot';
-import {
-  CompositionState, CompUndoEntry, CompUndoOp, GroupNode, SVGObject, TextObject, makeViewport,
-} from '../types';
-
-const WHITE = { r: 255, g: 255, b: 255 };
-const RED = { r: 255, g: 0, b: 0 };
-
-function makeSVG(id: string, x: number, overrides: Partial<SVGObject> = {}): SVGObject {
-  const segments = [
-    { kind: 'line' as const, start: [x, 0] as [number, number], end: [x + 2, 1] as [number, number] },
-    { kind: 'line' as const, start: [x + 2, 1] as [number, number], end: [x + 3, 3] as [number, number] },
-  ];
-  return { id, segments, color: WHITE, ...computeSVGBbox(segments), ...overrides };
-}
-
-function makeText(id: string): TextObject {
-  return { id, content: 'hi', cellX: 0, cellY: 8, cellWidth: 4, cellHeight: 2, style: {} } as unknown as TextObject;
-}
-
-function group(id: string, overrides: Partial<GroupNode> = {}): GroupNode {
-  return {
-    id, name: id,
-    translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: 0,
-    mirrorH: false, mirrorV: false,
-    ...overrides,
-  } as GroupNode;
-}
-
-function makeState(parts: Partial<CompositionState>): CompositionState {
-  const svgObjects = parts.svgObjects ?? [];
-  const texts = parts.texts ?? [];
-  return {
-    id: 'test', name: 'test',
-    figures: [], svgObjects, images: [], texts, imageBlobs: {},
-    lineDraft: null, arcDraft: null, editingLineId: null, selectedVertexIndex: null,
-    lastChosenColor: WHITE, customColors: [],
-    groups: parts.groups ?? [],
-    sceneOrder: deriveSceneOrderFromKindArrays({ figures: [], svgObjects, images: [], texts }),
-    gridLevel: 0, strokeScale: 8, gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
-    selectedFigureIds: new Set(), activeFigureKey: null,
-    compTool: 'select', createRegion: null, renderGeneration: 0,
-    ...parts,
-  } as CompositionState;
-}
+import { CompositionState, CompUndoEntry, CompUndoOp } from '../types';
+import { RED, WHITE, testGroup, testLine, testPage, testText } from './compositionPage.test-utils';
 
 /** The old path: each op an entry of its own, in the entry's order. */
 function applyOneAtATime(state: CompositionState, entry: CompUndoEntry): CompositionState {
@@ -94,9 +49,9 @@ function sceneOf(state: CompositionState) {
  *  the pose the arrays cannot spell, which a needless rebuild flattens. */
 function twistedScene(): CompositionState {
   const svgObjects = Array.from({ length: 30 }, (_, i) =>
-    makeSVG(`s${i}`, i * 4, i < 3 ? { groupId: 'g' } : {}));
-  const base = withSceneGraph(makeState({
-    svgObjects, texts: [makeText('t0')], groups: [group('g')],
+    testLine(`s${i}`, i * 4, i < 3 ? { groupId: 'g' } : {}));
+  const base = withSceneGraph(testPage({
+    svgObjects, texts: [testText('t0')], groups: [testGroup('g')],
   }));
   return applyCompOps(base, [{ op: 'setNodeRotation', id: 'g', oldAngleDeg: 0, newAngleDeg: 30 }]);
 }
@@ -124,7 +79,7 @@ describe('applyCompOps reads the graph back once per run of content ops', () => 
 
   test('content and pose ops interleaved land what one at a time lands, both ways', () => {
     const state = twistedScene();
-    const placed = makeSVG('new', 200);
+    const placed = testLine('new', 200);
     const [remove2, remove6] = buildRemoveObjectOps(state, ['s2', 's6']);
     const entry: CompUndoEntry = [
       { op: 'renameSVG', svgId: 's0', oldName: undefined, newName: 'renamed' },
@@ -176,7 +131,7 @@ describe('travelsAsContent', () => {
     { op: 'renameSVG', svgId: 's0', oldName: undefined, newName: 'x' },
     { op: 'recolorSVG', svgId: 's0', oldColor: WHITE, newColor: RED },
     buildRemoveObjectOp(state, 's3')!,
-    { op: 'placeObject', kind: 'svg', item: makeSVG('p', 300) },
+    { op: 'placeObject', kind: 'svg', item: testLine('p', 300) },
   ];
 
   test.each(ops.map((op) => [op.op, op] as const))('%s: says what the bridge says, without a graph', (_name, op) => {
@@ -231,7 +186,7 @@ describe('buildRemoveObjectOps builds against the state as given', () => {
   });
 
   test('a state without a graph builds the same ops', () => {
-    const plain = makeState({ svgObjects: Array.from({ length: 12 }, (_, i) => makeSVG(`s${i}`, i * 4)) });
+    const plain = testPage({ svgObjects: Array.from({ length: 12 }, (_, i) => testLine(`s${i}`, i * 4)) });
     const ids = ['s11', 's0', 's5', 's6', 's1'];
     expect(buildRemoveObjectOps(plain, ids)).toEqual(builtOneAtATime(plain, ids));
   });

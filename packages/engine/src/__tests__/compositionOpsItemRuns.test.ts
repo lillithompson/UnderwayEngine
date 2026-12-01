@@ -29,44 +29,25 @@
 
 import * as sceneOrder from '../compositionSceneOrder';
 import { insertManyIntoSceneOrder } from '../compositionSceneOrder';
-import {
-  applyCompOps, revertCompOps, buildRemoveObjectOps, computeSVGBbox, deriveSceneOrderFromKindArrays,
-  withSceneGraph,
-} from '../compositionOps';
+import { findItem } from '../compositionNodeLookup';
+import { applyCompOps, revertCompOps, buildRemoveObjectOps, withSceneGraph } from '../compositionOps';
 import { mulberry32 } from '../seededRandom';
 import {
-  CompItemKind, CompUndoEntry, CompUndoOp, CompositionFigure, CompositionState, GroupNode,
-  ImageObject, SVGObject, TextObject, makeViewport,
+  CompItemKind, CompUndoEntry, CompUndoOp, CompositionFigure, CompositionState, ImageObject, SVGObject,
+  TextObject,
 } from '../types';
+import {
+  RED, WHITE, testGroup, testImage, testLine, testPage, testText,
+} from './compositionPage.test-utils';
 
-const WHITE = { r: 255, g: 255, b: 255 };
-const RED = { r: 255, g: 0, b: 0 };
-
-function svg(id: string, x: number, groupId?: string): SVGObject {
-  const segments = [
-    { kind: 'line' as const, start: [x, 0] as [number, number], end: [x + 2, 1] as [number, number] },
-    { kind: 'line' as const, start: [x + 2, 1] as [number, number], end: [x + 3, 3] as [number, number] },
-  ];
-  return { id, segments, color: WHITE, ...computeSVGBbox(segments), ...(groupId ? { groupId } : {}) };
-}
-
-const text = (id: string, x: number, groupId?: string): TextObject => ({
-  id, content: 'hi', style: { fontId: 'CozySans', size: 2, color: WHITE },
-  cellX: x, cellY: 8, cellWidth: 4, cellHeight: 2, ...(groupId ? { groupId } : {}),
-} as TextObject);
-
-const image = (id: string, x: number, groupId?: string): ImageObject => ({
-  id, imageId: 'blob', mimeType: 'image/png', pixelWidth: 40, pixelHeight: 30,
-  cellX: x, cellY: 4, cellWidth: 4, cellHeight: 3, ...(groupId ? { groupId } : {}),
-});
+/** In `groupId`, if one is given (and no key at all if not). */
+const inGroup = (groupId?: string) => (groupId ? { groupId } : {});
+const svg = (id: string, x: number, groupId?: string): SVGObject => testLine(id, x, inGroup(groupId));
+const text = (id: string, x: number, groupId?: string): TextObject => testText(id, { cellX: x, ...inGroup(groupId) });
+const image = (id: string, x: number, groupId?: string): ImageObject => testImage(id, { cellX: x, ...inGroup(groupId) });
 
 const figure = (id: string, x: number): CompositionFigure => ({
   id, figureKey: 'f', cellX: x, cellY: 12, resolutionX: 2, resolutionY: 2, cellWidth: 2, cellHeight: 2,
-});
-
-const group = (id: string, parentGroupId?: string): GroupNode => ({
-  id, name: id, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: 0,
-  mirrorH: false, mirrorV: false, ...(parentGroupId ? { parentGroupId } : {}),
 });
 
 /** A page of `n` objects of four kinds, some in two nested upright groups
@@ -86,36 +67,14 @@ function page(rnd: () => number, n: number): CompositionState {
     else figures.push(figure(`f${i}`, i * 4));
   }
   const all = [...figures, ...svgObjects, ...images, ...texts];
-  return {
-    id: 'test', name: 'test',
-    figures, svgObjects, images, texts, paintObjects: [], patternObjects: [], imageBlobs: {},
-    lineDraft: null, arcDraft: null, editingLineId: null, selectedVertexIndex: null,
-    lastChosenColor: WHITE, customColors: [],
-    groups: [group('g'), group('h', 'g')],
-    sceneOrder: deriveSceneOrderFromKindArrays({ figures, svgObjects, images, texts }),
-    gridLevel: 0, strokeScale: 8, gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
+  return testPage({
+    figures, svgObjects, images, texts,
+    groups: [testGroup('g'), testGroup('h', { parentGroupId: 'g' })],
     selectedFigureIds: new Set(all.filter(() => rnd() < 0.3).map((x) => x.id)),
-    activeFigureKey: null,
-    compTool: 'select', createRegion: null, renderGeneration: 0,
-  } as CompositionState;
+  });
 }
 
 const KINDS: CompItemKind[] = ['figure', 'svg', 'image', 'text'];
-
-function kindOf(state: CompositionState, id: string): CompItemKind | undefined {
-  if (state.figures.some((x) => x.id === id)) return 'figure';
-  if (state.svgObjects.some((x) => x.id === id)) return 'svg';
-  if ((state.images ?? []).some((x) => x.id === id)) return 'image';
-  if ((state.texts ?? []).some((x) => x.id === id)) return 'text';
-  return undefined;
-}
-
-function itemOf(state: CompositionState, id: string) {
-  return [...state.figures, ...state.svgObjects, ...(state.images ?? []), ...(state.texts ?? [])]
-    .find((x) => x.id === id)!;
-}
 
 /** A splice index as an entry could carry one: usually in range, sometimes
  *  past either end, fractional, or missing. */
@@ -154,15 +113,15 @@ function anEntry(rnd: () => number, state: CompositionState, length: number, mov
     const id = ids[Math.floor(rnd() * ids.length)];
     if (mode === 'remove') {
       const pick = rnd();
-      const kind = pick < 0.85 ? kindOf(state, id) ?? 'svg' : KINDS[Math.floor(rnd() * KINDS.length)];
-      const item = pick < 0.95 ? itemOf(state, id) : svg(`gone${n}`, 0);
+      const kind = pick < 0.85 ? findItem(state, id)?.kind ?? 'svg' : KINDS[Math.floor(rnd() * KINDS.length)];
+      const item = pick < 0.95 ? findItem(state, id)!.item : svg(`gone${n}`, 0);
       entry.push({ op: 'removeObject', kind, item: item as SVGObject, sceneOrderIndex: anIndex(rnd, ids.length) });
     } else {
       const pick = rnd();
       if (pick < 0.15) {
         // An id already on the page: the array takes a second copy, the order
         // keeps the one it has.
-        entry.push({ op: 'placeObject', kind: kindOf(state, id) ?? 'svg', item: itemOf(state, id) as SVGObject });
+        entry.push({ op: 'placeObject', kind: findItem(state, id)?.kind ?? 'svg', item: findItem(state, id)!.item as SVGObject });
       } else if (pick < 0.25) {
         entry.push({ op: 'placeFigure', figure: figure(`pf${fresh++}`, 40) });
       } else {
