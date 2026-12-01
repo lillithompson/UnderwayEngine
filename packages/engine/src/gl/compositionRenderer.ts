@@ -4,6 +4,29 @@ import { createGLEngine, GLEngine } from './context';
 import { QUAD_VERT, INFINITE_GRID_FRAG } from './shaders';
 import { CANVAS_BASE_GREY_GL } from '../colors';
 
+/**
+ * What the editor's grid canvas asks WebGL for (expo-gl's GLView passes it
+ * to `canvas.getContext` as `webglContextAttributes`). The canvas is the
+ * whole screen and draws one quad whose shader smooths its own lines, and
+ * nothing in it reads depth or stencil — so no multisampled buffer and no
+ * depth or stencil buffer, which the defaults (antialias and depth on) would
+ * each keep at the screen's size: in a WKWebView at an iPhone 16 Pro's
+ * canvas size they were 98 MB of the WebContent process, for the same
+ * picture (DrawBots report 9e276928). `alpha` stays at its default: the
+ * grid blends over a transparent canvas, and an opaque one draws another
+ * picture.
+ *
+ * One object for the life of the page: expo-gl's web GLView compares the
+ * prop by identity on every update and, when it differs, drops its context
+ * and makes it again (and calls `onContextCreate` again). An object literal
+ * in the JSX would do that on every render of the surface.
+ */
+export const GRID_GL_CONTEXT_ATTRIBUTES: Readonly<WebGLContextAttributes> = Object.freeze({
+  antialias: false,
+  depth: false,
+  stencil: false,
+});
+
 export class CompositionRenderer {
   private engine: GLEngine;
   private gridProgram: WebGLProgram;
