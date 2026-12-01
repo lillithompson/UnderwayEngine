@@ -7,7 +7,7 @@
  * This file is imported by the web app code (engine/components/app).
  */
 
-import { toBase64 } from '@/engine/pngcodec';
+import { fromBase64, toBase64 } from '@/engine/pngcodec';
 import type { NativeToWebMessage } from './protocol';
 import { DIAGNOSTICS } from '../profiling';
 
@@ -107,11 +107,7 @@ export function shareFile(
     const isBase64 = (mimeType.startsWith('image/') && !mimeType.includes('svg')) || filename.endsWith('.png');
     let blob: Blob;
     if (isBase64) {
-      const byteString = atob(data);
-      const ab = new ArrayBuffer(byteString.length);
-      const ia = new Uint8Array(ab);
-      for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
-      blob = new Blob([ab], { type: mimeType });
+      blob = new Blob([fromBase64(data) as BlobPart], { type: mimeType });
     } else {
       blob = new Blob([data], { type: mimeType });
     }
@@ -157,11 +153,7 @@ export function savePngToCameraRoll(
     });
   } else {
     return (async () => {
-      const byteString = atob(base64Data);
-      const ab = new ArrayBuffer(byteString.length);
-      const ia = new Uint8Array(ab);
-      for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
-      const blob = new Blob([ab], { type: mimeType });
+      const blob = new Blob([fromBase64(base64Data) as BlobPart], { type: mimeType });
 
       if (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0
           && navigator.share && navigator.canShare) {
@@ -286,11 +278,7 @@ export function importBinaryFile(accept: string): Promise<ImportBinaryFileResult
       };
       const off = onNativeMessage((msg) => {
         if (msg.type === 'BINARY_FILE_IMPORTED') {
-          const b64 = msg.payload.data;
-          const binary = atob(b64);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          finish({ status: 'ok', name: msg.payload.name, data: bytes });
+          finish({ status: 'ok', name: msg.payload.name, data: fromBase64(msg.payload.data) });
         } else if (msg.type === 'BINARY_FILE_IMPORT_FAILED') {
           logToNative('warn', 'importBinaryFile', `received FAIL stage=${msg.payload.stage} error=${msg.payload.error}`);
           finish({ status: 'error', error: msg.payload.error, stage: msg.payload.stage });

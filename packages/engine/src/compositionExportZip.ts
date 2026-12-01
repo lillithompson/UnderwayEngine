@@ -1,4 +1,5 @@
 import { exportCompositionPNG, exportCompositionSVG } from './compositionExport';
+import { fromBase64 } from './pngcodec';
 import { CompositionIOOptions, exportCompositionBundle, loadCompositionState } from './persistence';
 import { buildZip, ZipEntry } from './zipWriter';
 
@@ -66,13 +67,6 @@ function safe(name: string): string {
   return name.replace(SAFE_NAME_RE, '_') || 'composition';
 }
 
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
 async function payloadFor(
   item: ZipExportItem,
   format: ZipExportFormat,
@@ -88,7 +82,7 @@ async function payloadFor(
     });
     if (!dataUri) return null;
     const b64 = dataUri.replace(/^data:image\/png;base64,/, '');
-    return base64ToBytes(b64);
+    return fromBase64(b64);
   }
   if (format === 'svg') {
     const compState = await loadCompositionState(id, opts.io);
