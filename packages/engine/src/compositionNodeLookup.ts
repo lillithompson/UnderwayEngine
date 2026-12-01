@@ -150,6 +150,20 @@ export function lockedGroupIds(groups: readonly GroupNode[]): Set<string> {
   return flaggedGroupIds(groups, 'locked');
 }
 
+/** A leaf's EFFECTIVE lock, as {@link isItemLocked} reads it, against a set
+ *  from {@link lockedGroupIds}: its own `locked` flag, or a lock inherited
+ *  from a group above it. The form for a pass over many leaves, which has
+ *  the leaf in hand; `isItemLocked` finds it by id, a scan of the page per
+ *  leaf (a Clear of 3,000 trails asked it 3,000 times: DrawBots report
+ *  7c7e2448). */
+export function lockedUnder(
+  node: { locked?: boolean; groupId?: string },
+  lockedGroups: ReadonlySet<string>,
+): boolean {
+  return (node.locked ?? false)
+    || (node.groupId !== undefined && lockedGroups.has(node.groupId));
+}
+
 /** True when `groupId` OR any of its ancestor groups is hidden. Passing a
  *  leaf's `groupId` answers "is this leaf inside a hidden group subtree?";
  *  passing a frame's own id answers "is this frame effectively hidden?"

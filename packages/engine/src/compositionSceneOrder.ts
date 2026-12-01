@@ -12,6 +12,7 @@
 
 import { CompositionState, GroupNode } from './types';
 import { buildActiveMaskMap } from './compositionMask';
+import { PositionCounts } from './positionCounts';
 import {
   CompItemRef, allDescendantMemberIds, findItem, findRootGroupId,
   getItemGroupId, groupAncestorChain,
@@ -340,6 +341,60 @@ export function removeManyFromSceneOrder(state: CompositionState, ids: ReadonlyS
   const filtered = state.sceneOrder.filter((x) => !ids.has(x));
   if (filtered.length === state.sceneOrder.length) return state;
   return { ...state, sceneOrder: filtered };
+}
+
+/**
+ * Splice many ids into sceneOrder one after another, in one pass: what
+ * {@link insertIntoSceneOrder} (an `index`) or {@link appendToSceneOrder}
+ * (none) lands taking them one at a time, exactly. Each index is counted in
+ * the order as it stands once the ones before it are in, and clamped to it;
+ * an id already in the order is skipped. One at a time copied and scanned
+ * the whole order per id, which is K × N for K ids put back on a page of N:
+ * the undo of a delete of many (DrawBots report 7c7e2448).
+ *
+ * Read backwards, the last id lands at its own index in the result, since
+ * nothing after it moves it, and each one before it at its index among the
+ * slots the later ones have not taken, found by rank in a count of the free
+ * slots. The order's own ids fill what is left, in their order.
+ */
+export function insertManyIntoSceneOrder(
+  state: CompositionState,
+  inserts: readonly { id: string; index?: number }[],
+): CompositionState {
+  const order = state.sceneOrder;
+  const present = new Set(order);
+  let length = order.length;
+  const ids: string[] = [];
+  const at: number[] = [];
+  for (const { id, index } of inserts) {
+    if (present.has(id)) continue;
+    present.add(id);
+    ids.push(id);
+    at.push(index === undefined ? length : spliceStart(index, length));
+    length++;
+  }
+  if (ids.length === 0) return state;
+
+  const free = new PositionCounts(length, 1);
+  const next = new Array<string>(length);
+  const taken = new Uint8Array(length);
+  for (let j = ids.length - 1; j >= 0; j--) {
+    const slot = free.find(at[j] + 1);
+    next[slot] = ids[j];
+    taken[slot] = 1;
+    free.add(slot, -1);
+  }
+  let k = 0;
+  for (let i = 0; i < length; i++) if (!taken[i]) next[i] = order[k++];
+  return { ...state, sceneOrder: next };
+}
+
+/** Where {@link insertIntoSceneOrder}'s splice puts an id asked for at
+ *  `index` in an order of `length`: clamped into the order, then read as
+ *  `splice` reads its start (a fraction truncated, NaN as 0). */
+function spliceStart(index: number, length: number): number {
+  const clamped = Math.max(0, Math.min(index, length));
+  return Number.isNaN(clamped) ? 0 : Math.trunc(clamped);
 }
 
 /** Collapse a set of source ids in `order` down to a single `resultId` at

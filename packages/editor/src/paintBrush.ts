@@ -25,7 +25,7 @@ import { shapePatternGrid } from '@/engine/shapePatternFill';
 import { blendColor, gaussianFalloff } from '@/engine/colorBlend';
 import { brushHitsSegments, pointInClosedPath } from '@/engine/compositionPathHitTest';
 import { arcBoundingBox } from '@/engine/compositionArcHitTest';
-import { type CompItemRef, hiddenGroupIds, lockedGroupIds } from '@/engine/compositionOps';
+import { type CompItemRef, hiddenGroupIds, lockedGroupIds, lockedUnder } from '@/engine/compositionOps';
 import { buildFrameRectMap } from '@/engine/compositionFrame';
 import { lineCharBoxes } from '@/engine/textLayout';
 import {
@@ -1318,16 +1318,6 @@ export function paintHiddenIds(state: CompositionState): Set<string> {
     if (p.hidden || (p.groupId && hidden.has(p.groupId))) ids.add(p.id);
   }
   return ids;
-}
-
-/** A node's EFFECTIVE lock, against a set from `lockedGroupIds`: its own
- *  `locked` flag, or a lock inherited from a frame above it. */
-function lockedUnder(
-  node: { locked?: boolean; groupId?: string },
-  lockedGroups: ReadonlySet<string>,
-): boolean {
-  return (node.locked ?? false)
-    || (node.groupId !== undefined && lockedGroups.has(node.groupId));
 }
 
 /**

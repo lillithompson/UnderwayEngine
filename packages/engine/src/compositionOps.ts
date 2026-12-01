@@ -15,7 +15,7 @@ import {
   CompItemRef, GroupHiddenToggle, allDescendantMemberIds, computeGroupHiddenToggle,
   descendantGroupIds, findItem, findRootGroupId, getItemGroupId, groupAncestorChain,
   hiddenGroupIds, isGroupChainHidden, isGroupChainLocked, isGroupHidden, isGroupLocked,
-  isItemHidden, isItemLocked, lockedGroupIds,
+  isItemHidden, isItemLocked, lockedGroupIds, lockedUnder,
 } from './compositionNodeLookup';
 import {
   clonePathSegment, offsetPathSegment, safeMapSegments, safeMapSubpaths,
@@ -23,9 +23,10 @@ import {
 import {
   appendToSceneOrder, applySceneOrder, assertSceneOrderInvariant, captureSceneOrder,
   deriveSceneOrderFromKindArrays, insertIntoSceneOrder, iterateSceneOrder,
-  mergeIdsIntoSceneOrder, reflowSceneOrderForGroups, removeFromSceneOrder,
+  insertManyIntoSceneOrder, mergeIdsIntoSceneOrder, reflowSceneOrderForGroups, removeFromSceneOrder,
   removeManyFromSceneOrder, reorderSceneObjects, repairSceneOrder,
 } from './compositionSceneOrder';
+import { PositionCounts } from './positionCounts';
 
 // Moved out in P7; re-exported so every existing importer of
 // `compositionOps` keeps working unchanged.
@@ -35,7 +36,7 @@ export {
   allDescendantMemberIds, computeGroupHiddenToggle, descendantGroupIds, findItem,
   findRootGroupId, getItemGroupId, groupAncestorChain, hiddenGroupIds,
   isGroupChainHidden, isGroupChainLocked, isGroupHidden, isGroupLocked, isItemHidden,
-  isItemLocked, lockedGroupIds,
+  isItemLocked, lockedGroupIds, lockedUnder,
 };
 // Clone / offset / the two defensive segment mappers - moved to
 // ./pathSegmentUtils in P7 (it has no cycle with anything, which is what
@@ -44,7 +45,7 @@ export {
 export { clonePathSegment, offsetPathSegment, safeMapSegments, safeMapSubpaths };
 export {
   appendToSceneOrder, applySceneOrder, assertSceneOrderInvariant, captureSceneOrder,
-  deriveSceneOrderFromKindArrays, insertIntoSceneOrder, iterateSceneOrder,
+  deriveSceneOrderFromKindArrays, insertIntoSceneOrder, insertManyIntoSceneOrder, iterateSceneOrder,
   mergeIdsIntoSceneOrder, reflowSceneOrderForGroups, removeFromSceneOrder,
   removeManyFromSceneOrder, reorderSceneObjects, repairSceneOrder,
 };
@@ -1081,18 +1082,10 @@ export function buildRemoveObjectOps(
     const seen = at.get(order[i]);
     if (seen) seen.push(i); else at.set(order[i], [i]);
   }
-  // The removed positions of the original order, as a Fenwick tree, so
-  // "how many removed stand before i" is a log-time count however many
-  // ids the entry removes.
-  const removed = new Int32Array(order.length + 1);
-  const markRemoved = (i: number) => {
-    for (let j = i + 1; j <= order.length; j += j & -j) removed[j]++;
-  };
-  const removedBefore = (i: number) => {
-    let n = 0;
-    for (let j = i; j > 0; j -= j & -j) n += removed[j];
-    return n;
-  };
+  // The removed positions of the original order, counted so that "how many
+  // removed stand before i" is a log-time question however many ids the
+  // entry removes.
+  const removed = new PositionCounts(order.length);
 
   const entry: CompUndoEntry = [];
   for (const id of ids) {
@@ -1106,8 +1099,8 @@ export function buildRemoveObjectOps(
     const places = at.get(id);
     let sceneOrderIndex = -1;
     if (places) {
-      sceneOrderIndex = places[0] - removedBefore(places[0]);
-      for (const p of places) markRemoved(p);
+      sceneOrderIndex = places[0] - removed.before(places[0]);
+      for (const p of places) removed.add(p, 1);
       at.delete(id);
     }
     entry.push(removeObjectOpFor(SCENE_ADAPTERS[k], item, sceneOrderIndex));
@@ -2621,8 +2614,115 @@ function applyOp(state: CompositionState, op: CompUndoOp): CompositionState {
   return applyOpInner(state, op);
 }
 
-function revertOp(state: CompositionState, op: CompUndoOp): CompositionState {
-  return revertOpInner(state, op);
+// ── Runs of placements and removals ─────────────────────────────────
+
+/** One object an op puts on the page or takes off it. */
+interface ItemMove {
+  kind: CompItemKind;
+  item: SceneObjectBase;
+  sceneOrderIndex?: number;
+}
+
+/**
+ * What `op` does when it is run in `forward`'s direction, if that is
+ * placing one object (`place`) or removing one: a `placeObject` or a
+ * `placeFigure` places forward and removes back, a `removeObject` the
+ * other way round, each exactly as `applyOpInner` and `revertOpInner` run
+ * it. Null for every other op.
+ */
+function itemMoveOf(op: CompUndoOp, forward: boolean): { place: boolean; move: ItemMove } | null {
+  switch (op.op) {
+    case 'placeFigure':
+      return { place: forward, move: { kind: 'figure', item: op.figure } };
+    case 'placeObject':
+      return { place: forward, move: { kind: op.kind, item: op.item, sceneOrderIndex: op.sceneOrderIndex } };
+    case 'removeObject':
+      return { place: !forward, move: { kind: op.kind, item: op.item, sceneOrderIndex: op.sceneOrderIndex } };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Run `order[i]` over the arrays, `forward` or back, and say where the next
+ * op starts. When it begins a run of two or more placements, or two or more
+ * removals, the whole run goes in one pass ({@link placeItems},
+ * {@link removeItems}), landing what the ops land one at a time exactly;
+ * one at a time copied the kind's array, the scene order and the selection
+ * per object, so K of them on a page of N cost K × N, and a Clear of a
+ * large page or its Undo was a hitch (DrawBots report 7c7e2448).
+ *
+ * Every op of such a run is content on the graph path too
+ * (`travelsAsContent`), so `runOnGraph` takes the same runs.
+ */
+function stepOps(
+  state: CompositionState, order: readonly CompUndoOp[], i: number, forward: boolean,
+): [CompositionState, number] {
+  const first = itemMoveOf(order[i], forward);
+  if (first) {
+    const moves = [first.move];
+    let j = i + 1;
+    for (; j < order.length; j++) {
+      const next = itemMoveOf(order[j], forward);
+      if (!next || next.place !== first.place) break;
+      moves.push(next.move);
+    }
+    if (moves.length > 1) return [first.place ? placeItems(state, moves) : removeItems(state, moves), j];
+  }
+  return [forward ? applyOpInner(state, order[i]) : revertOpInner(state, order[i]), i + 1];
+}
+
+/**
+ * Take every object `moves` names off the page at once: each kind's array
+ * filtered once against that kind's ids, the scene order once, the
+ * selection copied once. One at a time, a removal takes its id out of its
+ * kind's array and, whichever kind it is, out of the order and the
+ * selection, and one whose kind has no adapter changes nothing: here too.
+ */
+function removeItems(state: CompositionState, moves: readonly ItemMove[]): CompositionState {
+  const byKind = new Map<SceneObjectAdapter, Set<string>>();
+  const all = new Set<string>();
+  for (const { kind, item } of moves) {
+    const adapter = SCENE_ADAPTERS.find((a) => a.kind === kind);
+    if (!adapter) continue;
+    const ids = byKind.get(adapter);
+    if (ids) ids.add(item.id); else byKind.set(adapter, new Set([item.id]));
+    all.add(item.id);
+  }
+  if (all.size === 0) return state;
+  let next = state;
+  for (const [adapter, ids] of byKind) {
+    next = adapter.setArray(next, adapter.getArray(next).filter((x) => !ids.has(x.id)));
+  }
+  next = removeManyFromSceneOrder(next, all);
+  const selected = new Set(next.selectedFigureIds);
+  for (const id of all) selected.delete(id);
+  return { ...next, selectedFigureIds: selected };
+}
+
+/**
+ * Put every object `moves` names on the page at once: appended to its
+ * kind's array in the run's order, one copy of each array, and spliced
+ * into the scene order in one pass ({@link insertManyIntoSceneOrder}) at
+ * the index each one carries, or the front of paint without one. That is
+ * what one at a time lands, an id already in the order left where it is.
+ */
+function placeItems(state: CompositionState, moves: readonly ItemMove[]): CompositionState {
+  const byKind = new Map<SceneObjectAdapter, SceneObjectBase[]>();
+  const inserts: { id: string; index?: number }[] = [];
+  for (const { kind, item, sceneOrderIndex } of moves) {
+    const adapter = SCENE_ADAPTERS.find((a) => a.kind === kind);
+    if (!adapter) continue;
+    const items = byKind.get(adapter);
+    if (items) items.push(item); else byKind.set(adapter, [item]);
+    inserts.push({ id: item.id, index: sceneOrderIndex });
+  }
+  if (byKind.size === 0) return state;
+  let next = state;
+  for (const [adapter, items] of byKind) {
+    next = adapter.setArray(next, [...adapter.getArray(next), ...items]);
+  }
+  return insertManyIntoSceneOrder(next, inserts);
 }
 
 /**
@@ -2641,9 +2741,7 @@ export function withSceneGraph(state: CompositionState): CompositionState {
 export function applyCompOps(state: CompositionState, entry: CompUndoEntry): CompositionState {
   if (state.graph) return runOnGraph(state, entry, true);
   let result = state;
-  for (const op of entry) {
-    result = applyOp(result, op);
-  }
+  for (let i = 0; i < entry.length;) [result, i] = stepOps(result, entry, i, true);
   return result;
 }
 
@@ -2652,9 +2750,8 @@ export function revertCompOps(state: CompositionState, entry: CompUndoEntry): Co
   if (state.graph) return runOnGraph(state, entry, false);
   let result = state;
   // Revert in reverse order
-  for (let i = entry.length - 1; i >= 0; i--) {
-    result = revertOp(result, entry[i]);
-  }
+  const order = [...entry].reverse();
+  for (let i = 0; i < order.length;) [result, i] = stepOps(result, order, i, false);
   return result;
 }
 
@@ -2684,7 +2781,9 @@ export function revertCompOps(state: CompositionState, entry: CompUndoEntry): Co
  * so an entry of K removals (a Clear, a delete of many, a run's undo) was
  * K rebuilds of the scene where it is now one. Nothing in a content op
  * reads the graph — `travelsAsContent` decides which ops are content
- * without one — so the graph can fall behind across the run.
+ * without one — so the graph can fall behind across the run. And the
+ * removals themselves, or the placements, go over the arrays as one pass
+ * when they come in a run ({@link stepOps}), as on the legacy path.
  */
 function runOnGraph(
   state: CompositionState, entry: CompUndoEntry, forward: boolean,
@@ -2715,14 +2814,16 @@ function runOnGraph(
   };
 
   const order = forward ? entry : [...entry].reverse();
-  for (const op of order) {
+  for (let i = 0; i < order.length;) {
+    const op = order[i];
     if (travelsAsContent(op, forward)) {
       // A content op reads the arrays, so they have to be current first.
       materialize();
-      result = forward ? applyOpInner(result, op) : revertOpInner(result, op);
+      [result, i] = stepOps(result, order, i, forward);
       graphStale = true;
       continue;
     }
+    i++;
     catchUpGraph();
     const ops = forward
       ? legacyOpToSceneOps(graph, op)
