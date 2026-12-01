@@ -38,6 +38,7 @@ import { CropBar } from './CropBar';
 import { ImageBar } from './ImageBar';
 import { TextBar, TextPage } from './TextBar';
 import { TintBar } from './TintBar';
+import { useFollowDraft } from './useFollowDraft';
 import { EndpointsBar } from './EndpointsBar';
 import { TransformBar, type CopiesSection } from './TransformBar';
 import { rememberedCopies, type StickyCopies } from '../logic/transform';
@@ -167,6 +168,17 @@ const sameFramingModel = (a: FramingModel, b: FramingModel): boolean =>
 const DEFAULT_TEXT_STYLE_MODEL: TextStyleModel = {
   fontId: 'system', weight: 'regular', size: 2, letterSpacing: 0, lineHeight: 1.2, bend: 0, align: 'left', vAlign: 'top', color: { r: 58, g: 53, b: 50 },
 };
+
+// What each drafted page keeps of its own when it follows its object
+// (useFollowDraft.ts, logic/draftFollow.ts). The colours, which it reads
+// off the model anyway; the Opacity page's Fade, RELATIVE to the colours
+// the page opened on, with its target and track ink beside it; the Fill
+// page's solid (a colour) and the stop it has selected. A line style
+// follows whole.
+const KEEP_COLOR = ['color'] as const;
+const KEEP_OPACITY = ['fade', 'fadeColor', 'fadeInk'] as const;
+const KEEP_FILL = ['solid', 'selectedStop'] as const;
+const KEEP_NOTHING = [] as const;
 
 // A pattern fill's tile is square and holds 1..8 cells per edge — the
 // Pattern page's RESOLUTION row. Mirrors the engine's
@@ -544,7 +556,9 @@ export function ObjectPropertiesPanel({
   // Effects / Border controls each seed a local draft from the model when
   // they open, then own the tracked params so live previews don't fight the
   // sliders (color still comes from the model — it's changed externally via
-  // the full-screen picker).
+  // the full-screen picker). While the page is up each draft FOLLOWS the
+  // model when it changes from elsewhere and no drag holds it (an Undo; see
+  // useFollowDraft below the seeds).
   //
   // The Effects family holds FOUR of them — the shadow, a glow each way and
   // a vector's line style — and seeds all four when the family opens rather
@@ -1179,9 +1193,61 @@ export function ObjectPropertiesPanel({
   useEffect(() => {
     setSvgPatternStrokeDraft(null);
   }, [model.svgPatternPresent]);
+
+  // …and every drafted page FOLLOWS its object while it is open: a change
+  // made anywhere else while the page is up — an Undo, a Redo — is taken
+  // into its draft, so no slider reads a value the object no longer has
+  // (logic/draftFollow.ts; DrawBots report bb01ecb3). A drag on the panel
+  // holds them all: each page's apply below says whether one is going
+  // (`holdDrafts`), so a drag's own moves, which reach the model a frame
+  // late, are never followed back under the thumb; and a release, which
+  // writes the draft in the render its commit lands in, is never followed
+  // either (useFollowDraft.ts says why). The Crop page follows on its own
+  // rule above (sameFramingModel); the Pattern page's Size and Resolution
+  // rest on the model whenever it changes.
+  const draftsHeld = useRef(false);
+  const holdDrafts = (committed: boolean) => { draftsHeld.current = !committed; };
+  /** A glow's draft lives in the pair's record: followed one way at a time. */
+  const followGlow = (kind: GlowKind) => (update: (draft: GlowModel | null) => GlowModel | null) =>
+    setGlowDrafts((d) => {
+      const was = d[kind] ?? null;
+      const next = update(was);
+      return next === was ? d : { ...d, [kind]: next ?? undefined };
+    });
+  /** The Fill page keeps its selected stop through a follow, unless the
+   *  change took that stop away (an Undo of its Add). */
+  const followFill = (update: (draft: TintModel | null) => TintModel | null) =>
+    setSvgFillDraft((d) => {
+      const next = update(d);
+      return next && next !== d && next.selectedStop >= next.stops.length
+        ? { ...next, selectedStop: Math.max(0, next.stops.length - 1) }
+        : next;
+    });
+  useFollowDraft(model.effectsOpen, model.shadow, KEEP_COLOR,
+    shadowDraft, setShadowDraft, draftsHeld);
+  useFollowDraft(model.effectsOpen, model.glows?.outer, KEEP_COLOR,
+    glowDrafts.outer ?? null, followGlow('outer'), draftsHeld);
+  useFollowDraft(model.effectsOpen, model.glows?.inner, KEEP_COLOR,
+    glowDrafts.inner ?? null, followGlow('inner'), draftsHeld);
+  useFollowDraft(model.effectsOpen, model.lineStyle, KEEP_NOTHING,
+    lineStyleDraft, setLineStyleDraft, draftsHeld);
+  useFollowDraft(model.borderOpen, model.border, KEEP_COLOR,
+    borderDraft, setBorderDraft, draftsHeld);
+  useFollowDraft(model.opacityOpen, model.objectOpacity, KEEP_OPACITY,
+    opacityDraft, setOpacityDraft, draftsHeld);
+  useFollowDraft(model.strokeOpen, model.stroke, KEEP_COLOR,
+    strokeDraft, setStrokeDraft, draftsHeld);
+  useFollowDraft(model.svgPatternOpen, model.svgPatternStroke, KEEP_COLOR,
+    svgPatternStrokeDraft, setSvgPatternStrokeDraft, draftsHeld);
+  useFollowDraft(model.textStyleOpen, model.textStyle, KEEP_COLOR,
+    textDraft, setTextDraft, draftsHeld);
+  useFollowDraft(model.svgFillOpen, model.svgFill, KEEP_FILL,
+    svgFillDraft, followFill, draftsHeld);
+
   // Shadow controls → live preview / commit through the model; the draft stays
   // in sync so the sliders keep tracking.
   const applyShadow = (s: ShadowModel, committed: boolean) => {
+    holdDrafts(committed);
     setShadowDraft(s);
     model.onShadow?.(s, committed);
   };
@@ -1189,6 +1255,7 @@ export function ObjectPropertiesPanel({
   // it is. One path for both: they differ in which way the light goes and
   // in nothing else.
   const applyGlow = (kind: GlowKind, g: GlowModel, committed: boolean) => {
+    holdDrafts(committed);
     setGlowDrafts((d) => ({ ...d, [kind]: g }));
     model.onGlow?.(kind, g, committed);
   };
@@ -1209,6 +1276,7 @@ export function ObjectPropertiesPanel({
   // The Style page's rows and pad → the same live preview / commit; the
   // draft keeps the sliders tracking.
   const applyLineStyle = (s: LineStyleModel, committed: boolean) => {
+    holdDrafts(committed);
     setLineStyleDraft(s);
     model.onLineStyle?.(s, committed);
   };
@@ -1266,6 +1334,7 @@ export function ObjectPropertiesPanel({
 
   // Border controls → live preview / commit through the model; same pattern.
   const applyBorder = (b: BorderModel, committed: boolean) => {
+    holdDrafts(committed);
     setBorderDraft(b);
     model.onBorder?.(b, committed);
   };
@@ -1278,6 +1347,7 @@ export function ObjectPropertiesPanel({
   // clears the object's stroke overrides, returning it to the composition-wide
   // default rather than deleting anything.
   const applyStroke = (b: BorderModel, committed: boolean) => {
+    holdDrafts(committed);
     setStrokeDraft(b);
     model.onStroke?.(b, committed);
   };
@@ -1290,6 +1360,7 @@ export function ObjectPropertiesPanel({
   // at the tiles instead of at the outline around them. Its own draft, so
   // a drag here cannot be read back as the shape's.
   const applySvgPatternStroke = (b: BorderModel, committed: boolean) => {
+    holdDrafts(committed);
     setSvgPatternStrokeDraft(b);
     model.onSvgPatternStroke?.(b, committed);
   };
@@ -1318,6 +1389,7 @@ export function ObjectPropertiesPanel({
   // for as long as the page is up, so dragging back to the left leaves the
   // object precisely where it was.
   const applyOpacity = (o: OpacityModel, committed: boolean) => {
+    holdDrafts(committed);
     setOpacityDraft(o);
     model.onObjectOpacity?.({ ...o, fade: composeFade(fadeBaseRef.current, o.fade) }, committed);
   };
@@ -1325,6 +1397,7 @@ export function ObjectPropertiesPanel({
   // Text style → live preview / commit; the draft owns the tracked params, so
   // the sliders keep tracking (color comes from the model).
   const applyTextStyle = (s: TextStyleModel, committed: boolean) => {
+    holdDrafts(committed);
     setTextDraft(s);
     model.onTextStyle?.(s, committed);
   };
@@ -1335,6 +1408,7 @@ export function ObjectPropertiesPanel({
   // changed externally via the full-screen picker — same split as the
   // effect pages' colors.
   const applySvgFill = (f: TintModel, committed: boolean) => {
+    holdDrafts(committed);
     setSvgFillDraft(f);
     model.onSvgFill?.(f, committed);
   };
@@ -1522,7 +1596,9 @@ export function ObjectPropertiesPanel({
         // and could not set one: its swatch had gone to a shared Color page,
         // leaving an Opacity slider alone under the name of the thing it
         // could not colour.
-        onColor={model.onSvgFillColor ? (color, committed) => model.onSvgFillColor?.(color, committed) : undefined}
+        // Held like a slider of the page's own: a gradient's colour lands in
+        // its stops, which the page follows.
+        onColor={model.onSvgFillColor ? (color, committed) => { holdDrafts(committed); model.onSvgFillColor?.(color, committed); } : undefined}
         // …or, where the host colours the fills itself, the row drawn
         // disabled with the host's line saying why.
         colorNote={model.svgFillColorNote}
