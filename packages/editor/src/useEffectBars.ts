@@ -38,22 +38,29 @@ import { useCallback, useRef } from 'react';
 //
 // **Every function prop must be STABLE.** These callbacks keep the
 // `useCallback` dep arrays they had in the shell, and of this hook's PROPS
-// only `applyEntry`, `setSession` and `noteActiveColor` ever appear in one —
-// never the four setters, and `currentColorRef` is a ref. (The rest of what
-// the arrays list is internal: `materializeEffect`, `applyEffectEdit`,
-// `commitEffectColor`.) So a prop passed as an inline lambda would be
-// captured once and never refreshed. The three shells pass raw `useState`
-// setters and `useCallback` results, which is why this holds today; it is a
-// contract of the hook, not an accident of its callers.
+// only `applyEntry`, `setSession`, `previewSession` (as `preview`) and
+// `noteActiveColor` ever appear in one — never the four setters, and
+// `currentColorRef` is a ref. (The rest of what the arrays list is internal:
+// `materializeEffect`, `applyEffectEdit`, `commitEffectColor`.) So a prop
+// passed as an inline lambda would be captured once and never refreshed.
+// The three shells pass raw `useState` setters and `useCallback` results,
+// which is why this holds today; it is a contract of the hook, not an
+// accident of its callers.
+//
+// A drag's moves preview through `previewSession` where the host hands one,
+// else through `setSession` (DrawBots report 2bc2e2d3; `useStrokeBar`'s
+// header says what it is).
 
 export function useEffectBars<S extends EditorSession>({
-  sessionRef, setSession, applyEntry,
+  sessionRef, setSession, previewSession, applyEntry,
   currentColorRef, noteActiveColor,
   setShadowColorPickerOpen, setBorderColorPickerOpen,
   setFadeColorPickerOpen, setFadeTarget,
 }: {
   sessionRef: { current: S | null };
   setSession: (next: S) => void;
+  /** A drag move's non-undoable preview; `setSession` when absent. */
+  previewSession?: (next: S) => void;
   applyEntry: (se: SessionEntry | null) => void;
   currentColorRef: { current: RGBColor };
   noteActiveColor: (color: RGBColor) => void;
@@ -142,6 +149,7 @@ export function useEffectBars<S extends EditorSession>({
   // one snapshot ref. `patch` folds the new effect into (or out of) the
   // node's existing NodeEffects.
   const effectBaseRef = useRef<CompositionState | null>(null);
+  const preview = previewSession ?? setSession;
 
   const applyEffectEdit = useCallback((
     patch: (existing: NodeEffects | undefined) => NodeEffects,
@@ -162,7 +170,7 @@ export function useEffectBars<S extends EditorSession>({
     if (!committed) {
       if (!effectBaseRef.current) effectBaseRef.current = s.state;
       const se = entryFor(s.state);
-      if (se) setSession(withState(s, applyCompOps(s.state, se.entry)));
+      if (se) preview(withState(s, applyCompOps(s.state, se.entry)));
       return;
     }
     const base = effectBaseRef.current ?? s.state;
@@ -177,7 +185,7 @@ export function useEffectBars<S extends EditorSession>({
     });
     if (!changed) return;
     applyEntry(entryFor(base));
-  }, [setSession, applyEntry]);
+  }, [setSession, preview, applyEntry]);
 
   const onShadow = useCallback((m: ShadowModel | null, committed: boolean) => {
     applyEffectEdit((existing) => {

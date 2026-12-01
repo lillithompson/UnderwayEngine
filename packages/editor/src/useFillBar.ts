@@ -19,19 +19,25 @@ import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 //
 // **Every function prop must be STABLE.** These callbacks keep the
 // `useCallback` dep arrays they had in the shell — `applyEntry`,
-// `setSession` and `noteActiveColor`, never `setNewShapeStyle` — so any prop
-// passed as an inline lambda would be captured once and never refreshed. The
-// three shells pass raw `useState` setters and `useCallback` results, which
-// is why this holds today; it is a contract of the hook, not an accident of
-// its callers.
+// `setSession`, `previewSession` (as `preview`) and `noteActiveColor`, never
+// `setNewShapeStyle` — so any prop passed as an inline lambda would be
+// captured once and never refreshed. The three shells pass raw `useState`
+// setters and `useCallback` results, which is why this holds today; it is a
+// contract of the hook, not an accident of its callers.
+//
+// A drag's moves preview through `previewSession` where the host hands one,
+// else through `setSession` (DrawBots report 2bc2e2d3; `useStrokeBar`'s
+// header says what it is).
 
 export function useFillBar<S extends EditorSession>({
-  sessionRef, setSession, applyEntry,
+  sessionRef, setSession, previewSession, applyEntry,
   currentColorRef, noteActiveColor, setNewShapeStyle,
   setSvgFillColorPickerOpen,
 }: {
   sessionRef: { current: S | null };
   setSession: (next: S) => void;
+  /** A drag move's non-undoable preview; `setSession` when absent. */
+  previewSession?: (next: S) => void;
   applyEntry: (se: SessionEntry | null) => void;
   currentColorRef: { current: RGBColor };
   noteActiveColor: (color: RGBColor) => void;
@@ -44,6 +50,7 @@ export function useFillBar<S extends EditorSession>({
   // model-owns-colors split (the swatch edits colors through the full-screen
   // picker below).
   const svgFillBaseRef = useRef<CompositionState | null>(null);
+  const preview = previewSession ?? setSession;
 
   // The stop the Fill bar has selected, mirrored here so the colour picker
   // targets the right one: the bar tracks `selectedStop` and the solid and
@@ -90,7 +97,7 @@ export function useFillBar<S extends EditorSession>({
     const fill = m ? tintModelToFill(m) : null;
     if (!committed) {
       if (!svgFillBaseRef.current) svgFillBaseRef.current = s.state;
-      setSession(withState(s, foldTargets(s.state, ids,
+      preview(withState(s, foldTargets(s.state, ids,
         (st, id) => withSVGFill(st, id, fill))));
       return;
     }
@@ -107,7 +114,7 @@ export function useFillBar<S extends EditorSession>({
     }));
     applyEntry(buildForEachNode(base, ids,
       (st, id) => buildSetSVGFill(st, id, fill)));
-  }, [setSession, applyEntry]);
+  }, [setSession, preview, applyEntry]);
 
   // The row's trailing circle opens the same full-screen picker; confirming
   // applies the color to the solid (Solid mode) or the selected stop (gradient

@@ -169,7 +169,14 @@ describe('6.5b.3: the bar hooks invent nothing', () => {
   // both ways round — nothing here is a list typed out by hand, so a
   // parameter added later has to come from one of those two places or this
   // fails.
-  const ALLOWED_INPUTS = ['applyEntry', 'session', 'sessionRef', 'setSession'];
+  //
+  // `previewSession` joined the four later (DrawBots report 2bc2e2d3): the
+  // preview half of `setSession`, a drag move's session written at once and
+  // drawn when the host next renders. It is the shell's own name beside
+  // `setSession` (DrawBots' shell has had it since its own three sliders
+  // took it), invented for no bar, and optional — a shell that has none
+  // hands nothing and the bars preview through `setSession` as before.
+  const ALLOWED_INPUTS = ['applyEntry', 'previewSession', 'session', 'sessionRef', 'setSession'];
   const BARS = ['useEffectBars', 'useStrokeBar', 'useFillBar', 'useColorAcrossBars'];
 
   // The destructured parameter object of `export function useX(...)`: the
@@ -220,7 +227,7 @@ describe('6.5b.3: the bar hooks invent nothing', () => {
     // The front half must take none of the three that would put it behind
     // the seam — that is the whole of why the cut works. The caret state
     // takes the edited id; the font state takes the format.
-    const behind = ['applyEntry', 'setSession', 'sessionRef'];
+    const behind = ['applyEntry', 'previewSession', 'setSession', 'sessionRef'];
     expect(paramsOf(front).filter((param) => behind.includes(param))).toEqual([]);
     // …and the back half does take one, or there was nothing to cut.
     expect(paramsOf(back).some((param) => behind.includes(param))).toBe(true);

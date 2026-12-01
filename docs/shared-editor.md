@@ -3280,6 +3280,19 @@ first, then the pointer bump in each app).
    behind the pipeline and then neither half places — and that no bar hook
    takes a name from anywhere else.
 
+   **A fifth allowed input came later** (DrawBots report 2bc2e2d3,
+   2026-12-01): `previewSession`, optional, beside `setSession` in
+   `useStrokeBar`, `useFillBar`, `useEffectBars`, `useImageEdits` and
+   `useDefaultFontCommit`. A slider drag's moves go through it where a
+   shell hands one — the session written at once, drawn when the shell
+   next renders; DrawBots' renders the newest once a frame
+   (`web/editor/frameRender.ts` there) — and through `setSession` where
+   none is handed, so Sol and CozyJournal preview a render a move, as
+   before, until they pass one of their own. The releases commit through
+   `setSession` and `applyEntry` either way. It is the shell's own name,
+   invented for no bar, so the pin's list names five now;
+   `barPreview.test.ts` drives each slider's drag both ways.
+
    **Both of those pins are mutation-tested, and the mutation had to be
    made TYPE-VALID.** §4.3's rule says to mutation-test a pin whose job is
    to refuse something, and to do it on a module the harness cannot load,

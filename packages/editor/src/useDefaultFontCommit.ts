@@ -16,15 +16,22 @@ import { useCallback } from 'react';
 // pipeline, and `rememberFont` writes the app's own store.
 //
 // `updateSettings` is the app's store handed in — 6.5b.2's rule for what
-// the package cannot import. Everything else is one of the four allowed
-// inputs or a name `useDefaultFontState` hands back.
+// the package cannot import. Everything else is one of the allowed inputs
+// or a name `useDefaultFontState` hands back.
+//
+// A drag's moves (the Text pages' Size, spacing and Bend sliders) preview
+// through `previewSession` where the host hands one, else through
+// `setSession` (DrawBots report 2bc2e2d3; `useStrokeBar`'s header says what
+// it is).
 
 export function useDefaultFontCommit<S extends EditorSession>({
-  sessionRef, setSession, applyEntry, updateSettings, fontTouchedRef,
+  sessionRef, setSession, previewSession, applyEntry, updateSettings, fontTouchedRef,
   setDefaultFontId, textStyleBaseRef,
 }: {
   sessionRef: { current: S | null };
   setSession: (next: S) => void;
+  /** A drag move's non-undoable preview; `setSession` when absent. */
+  previewSession?: (next: S) => void;
   applyEntry: (se: SessionEntry | null) => void;
   updateSettings: (patch: { lastFontId: string }) => Promise<unknown>;
   fontTouchedRef: { current: boolean };
@@ -46,6 +53,7 @@ export function useDefaultFontCommit<S extends EditorSession>({
     // is recorded in §4.2 item 6 as 6.5b.5's second.
   }, [updateSettings, setDefaultFontId]);
 
+  const preview = previewSession ?? setSession;
   const onTextStyle = useCallback((m: TextStyleModel, committed: boolean) => {
     const s = sessionRef.current;
     if (!s) return;
@@ -63,7 +71,7 @@ export function useDefaultFontCommit<S extends EditorSession>({
     if (!committed) {
       if (!textStyleBaseRef.current) textStyleBaseRef.current = s.state;
       const se = entryFrom(s.state);
-      if (se) setSession(withState(s, applyCompOps(s.state, se.entry)));
+      if (se) preview(withState(s, applyCompOps(s.state, se.entry)));
       return;
     }
     const base = textStyleBaseRef.current ?? s.state;
@@ -74,7 +82,7 @@ export function useDefaultFontCommit<S extends EditorSession>({
     // for future text (size/color/weight-only commits leave it untouched).
     const prevFontId = base.texts?.find((x) => x.id === ids[0])?.style.fontId;
     if (shouldRememberFont(prevFontId, m.fontId)) rememberFont(m.fontId);
-  }, [setSession, applyEntry, rememberFont]);
+  }, [setSession, preview, applyEntry, rememberFont]);
 
   return {
     onTextStyle,

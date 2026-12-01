@@ -26,21 +26,32 @@ import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 //
 // **Every function prop must be STABLE.** These callbacks keep the
 // `useCallback` dep arrays they had in the shell, and of this hook's PROPS
-// only `applyEntry`, `setSession`, `noteActiveColor` and
-// `newShapeStyle.strokeWidth` ever appear in one — never either setter.
-// (`applyStrokeEdit`, the other name the arrays list, is internal.) So a
-// prop passed as an inline lambda would be captured once and never
-// refreshed. The three shells pass raw `useState` setters and `useCallback`
-// results, which is why this holds today; it is a contract of the hook, not
-// an accident of its callers.
+// only `applyEntry`, `setSession`, `previewSession` (as `preview`),
+// `noteActiveColor` and `newShapeStyle.strokeWidth` ever appear in one —
+// never either setter. (`applyStrokeEdit`, the other name the arrays list,
+// is internal.) So a prop passed as an inline lambda would be captured once
+// and never refreshed. The three shells pass raw `useState` setters and
+// `useCallback` results, which is why this holds today; it is a contract of
+// the hook, not an accident of its callers.
+//
+// A drag's moves preview through `previewSession` where the host hands one
+// (DrawBots report 2bc2e2d3): the session at once, its render when the host
+// next draws — DrawBots' shell renders the newest once a frame, however
+// many moves came in it. Without one they go through `setSession`, a render
+// a move, as they always did. A release commits through `setSession` and
+// `applyEntry` either way. The same input, read the same way, in
+// `useFillBar`, `useEffectBars`, `useImageEdits` and `useDefaultFontCommit`.
 
 export function useStrokeBar<S extends EditorSession>({
-  sessionRef, setSession, applyEntry,
+  sessionRef, setSession, previewSession, applyEntry,
   noteActiveColor, newShapeStyle, setNewShapeStyle,
   setStrokeColorPickerOpen,
 }: {
   sessionRef: { current: S | null };
   setSession: (next: S) => void;
+  /** A drag move's non-undoable preview (see the header); `setSession`
+   *  when absent. */
+  previewSession?: (next: S) => void;
   applyEntry: (se: SessionEntry | null) => void;
   noteActiveColor: (color: RGBColor) => void;
   newShapeStyle: NewShapeStyle;
@@ -52,6 +63,7 @@ export function useStrokeBar<S extends EditorSession>({
   // through non-undoable withState, release rolls back to the pre-drag
   // snapshot and commits one original→final entry.
   const strokeBaseRef = useRef<CompositionState | null>(null);
+  const preview = previewSession ?? setSession;
 
   // `strokeFor` resolves the stroke PER TARGET (from the working state), so a
   // multi-edit can carry each object's own radius / untouched fields while
@@ -66,7 +78,7 @@ export function useStrokeBar<S extends EditorSession>({
     if (ids.length === 0) return;
     if (!committed) {
       if (!strokeBaseRef.current) strokeBaseRef.current = s.state;
-      setSession(withState(s, foldTargets(s.state, ids,
+      preview(withState(s, foldTargets(s.state, ids,
         (st, id) => withSVGStroke(st, id, strokeFor(st, id)))));
       return;
     }
@@ -95,7 +107,7 @@ export function useStrokeBar<S extends EditorSession>({
     }
     applyEntry(buildForEachNode(base, ids,
       (st, id) => buildSetSVGStroke(st, id, strokeFor(st, id))));
-  }, [setSession, applyEntry]);
+  }, [setSession, preview, applyEntry]);
 
   // The bar hands back a BorderModel (it IS the Border bar); width / position /
   // dash map straight onto the stroke block, and the Radius row arrives

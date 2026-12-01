@@ -55,12 +55,18 @@ export function framingTarget(session: {
 }
 
 export function useImageEdits<S extends EditorSession>({
-  sessionRef, setSession, applyEntry,
+  sessionRef, setSession, previewSession, applyEntry,
 }: {
   sessionRef: { current: S | null };
   setSession: (next: S) => void;
+  /** A drag move's non-undoable preview: the session at once, its render
+   *  when the host next draws (DrawBots' shell renders the newest once a
+   *  frame; report 2bc2e2d3). `setSession` when absent, a render a move, as
+   *  before. Every release below commits through `setSession` either way. */
+  previewSession?: (next: S) => void;
   applyEntry: (se: SessionEntry | null) => void;
 }) {
+  const preview = previewSession ?? setSession;
   // Round-corners slider. Drags preview live through non-undoable withState;
   // release rolls back to the pre-drag snapshot and commits one original→final
   // undo entry — the same coalescing the live text edit uses.
@@ -73,7 +79,7 @@ export function useImageEdits<S extends EditorSession>({
     if (ids.length === 0) return;
     if (!committed) {
       if (!cornerBaseRef.current) cornerBaseRef.current = s.state;
-      setSession(withState(s, foldTargets(s.state, ids,
+      preview(withState(s, foldTargets(s.state, ids,
         (st, id) => withImageCornerRadius(st, id, radius))));
       return;
     }
@@ -82,7 +88,7 @@ export function useImageEdits<S extends EditorSession>({
     setSession(withState(s, base));
     applyEntry(buildForEachNode(base, ids,
       (st, id) => buildSetImageCornerRadius(st, id, radius)));
-  }, [setSession, applyEntry]);
+  }, [setSession, preview, applyEntry]);
 
   // Crop / framing: drags preview live through non-undoable withState; release
   // rolls back to the pre-drag snapshot and commits one original→final undo
@@ -107,14 +113,14 @@ export function useImageEdits<S extends EditorSession>({
     const framing = framingModelToEffect(m);
     if (!committed) {
       if (!framingBaseRef.current) framingBaseRef.current = s.state;
-      setSession(withState(s, withImageFraming(s.state, id, framing)));
+      preview(withState(s, withImageFraming(s.state, id, framing)));
       return;
     }
     const base = framingBaseRef.current ?? s.state;
     framingBaseRef.current = null;
     setSession(withState(s, base));
     applyEntry(buildSetImageFraming(base, id, framing));
-  }, [setSession, applyEntry]);
+  }, [setSession, preview, applyEntry]);
 
   // On-canvas crop pan (drag on the image while the Crop bar is open): preview
   // live through non-undoable withState, release rolls back to the pre-drag
@@ -128,7 +134,7 @@ export function useImageEdits<S extends EditorSession>({
     if (!s) return;
     if (!committed) {
       if (!cropPanBaseRef.current) cropPanBaseRef.current = s.state;
-      setSession(withState(s, withPannedFraming(cropPanBaseRef.current, nodeId, dxCells, dyCells)));
+      preview(withState(s, withPannedFraming(cropPanBaseRef.current, nodeId, dxCells, dyCells)));
       return;
     }
     const base = cropPanBaseRef.current ?? s.state;
@@ -136,7 +142,7 @@ export function useImageEdits<S extends EditorSession>({
     setSession(withState(s, base));
     const se = buildPanImageFraming(base, nodeId, dxCells, dyCells);
     if (se) applyEntry(se);
-  }, [setSession, applyEntry]);
+  }, [setSession, preview, applyEntry]);
 
   // On-canvas crop zoom (two-finger pinch on the image while the Crop bar is
   // open): same live-preview + coalesced-commit shape as onCropPan, but the
@@ -148,7 +154,7 @@ export function useImageEdits<S extends EditorSession>({
     if (!s) return;
     if (!committed) {
       if (!cropZoomBaseRef.current) cropZoomBaseRef.current = s.state;
-      setSession(withState(s, withZoomedFraming(cropZoomBaseRef.current, nodeId, factor)));
+      preview(withState(s, withZoomedFraming(cropZoomBaseRef.current, nodeId, factor)));
       return;
     }
     const base = cropZoomBaseRef.current ?? s.state;
@@ -156,7 +162,7 @@ export function useImageEdits<S extends EditorSession>({
     setSession(withState(s, base));
     const se = buildZoomImageFraming(base, nodeId, factor);
     if (se) applyEntry(se);
-  }, [setSession, applyEntry]);
+  }, [setSession, preview, applyEntry]);
 
   return { onCornerRadius, onCropPan, onCropZoom, onFraming };
 }
