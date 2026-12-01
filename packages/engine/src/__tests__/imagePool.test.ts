@@ -1,53 +1,22 @@
 import { IMAGE_LOAD_TIMEOUT_MS, createImagePool } from '../imagePool';
+import { type LazyImage, lazyImages } from './lazyImage.test-utils';
 
 // The one pooled image-and-canvas pipeline: load a picture, wait for its
 // frame, draw it, let it all go. The SVG rasterizer draws through it, and
 // so does DrawBots' thumb brightness; what each draws is theirs to test.
 //
-// The image is a fake that models WebKit's LAZY decode, which is the
-// behaviour the pool has to defend against: `load` fires as soon as the src
-// is set (or never, or as an error, as a test says), but the frame a draw
-// would paint (`decodedFrame`) only swaps to the new src when decode()
-// resolves. Until then the pooled element still holds the frame decoded
-// for the PREVIOUS call.
+// The image models WebKit's LAZY decode (`lazyImage.test-utils.ts`), which
+// is the behaviour the pool has to defend against: `load` fires as soon as
+// the src is set (or never, or as an error, as a test says), but the frame
+// a draw would paint only swaps to the new src when decode() resolves.
+// Until then the pooled element still holds the frame decoded for the
+// PREVIOUS call.
 
-type Behaviour = 'load' | 'error' | 'never';
-let behaviour: Behaviour = 'load';
-let decodeFails = false;
-const images: FakeImage[] = [];
-
-class FakeImage {
-  onload: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  private srcValue = '';
-  /** The src whose frame is drawable now — what a draw would paint. */
-  decodedFrame = '';
-  constructor() {
-    images.push(this);
-  }
-  set src(value: string) {
-    this.srcValue = value;
-    if (value === '') return;
-    if (behaviour === 'load') setTimeout(() => this.onload?.(), 0);
-    if (behaviour === 'error') setTimeout(() => this.onerror?.(), 0);
-  }
-  get src(): string {
-    return this.srcValue;
-  }
-  decode(): Promise<void> {
-    return new Promise((resolve, reject) => setTimeout(() => {
-      if (decodeFails) {
-        reject(new Error('decode failed'));
-        return;
-      }
-      this.decodedFrame = this.srcValue;
-      resolve();
-    }, 0));
-  }
-}
+const fakes = lazyImages();
+const images = fakes.made;
 
 const canvases: { width: number; height: number }[] = [];
-(global as unknown as { Image: unknown }).Image = FakeImage;
+(global as unknown as { Image: unknown }).Image = fakes.Image;
 (global as unknown as { document: unknown }).document = {
   createElement: jest.fn((tag: string) => {
     if (tag !== 'canvas') throw new Error(`no ${tag} here`);
@@ -62,12 +31,11 @@ const canvases: { width: number; height: number }[] = [];
 const paint = (img: HTMLImageElement, canvas: HTMLCanvasElement): string => {
   canvas.width = 4;
   canvas.height = 4;
-  return (img as unknown as FakeImage).decodedFrame;
+  return (img as unknown as LazyImage).decodedFrame;
 };
 
 beforeEach(() => {
-  behaviour = 'load';
-  decodeFails = false;
+  fakes.reset();
   images.length = 0;
   canvases.length = 0;
 });
@@ -127,7 +95,7 @@ test('calls queue: concurrent callers each get their own picture, and no two use
 test('a picture that fails to load is null, and the use is never asked', async () => {
   const pool = createImagePool();
   const use = jest.fn(paint);
-  behaviour = 'error';
+  fakes.load = 'error';
   expect(await pool.draw('data:broken', use)).toBeNull();
   expect(use).not.toHaveBeenCalled();
   expect(images[0].src).toBe('');
@@ -136,7 +104,7 @@ test('a picture that fails to load is null, and the use is never asked', async (
 test('a frame that will not decode is null rather than a draw of the stale one', async () => {
   const pool = createImagePool();
   await pool.draw('data:good', paint);
-  decodeFails = true;
+  fakes.decodeFails = true;
   const use = jest.fn(paint);
   expect(await pool.draw('data:undecodable', use)).toBeNull();
   expect(use).not.toHaveBeenCalled();
@@ -145,7 +113,7 @@ test('a frame that will not decode is null rather than a draw of the stale one',
 test('a picture that never loads gives up at the timeout, and the queue moves on', async () => {
   jest.useFakeTimers();
   const pool = createImagePool();
-  behaviour = 'never';
+  fakes.load = 'never';
   const stuck = pool.draw('data:stuck', paint);
   const after = pool.draw('data:after', paint);
   await jest.advanceTimersByTimeAsync(IMAGE_LOAD_TIMEOUT_MS - 1);
@@ -153,7 +121,7 @@ test('a picture that never loads gives up at the timeout, and the queue moves on
   void stuck.then(() => { settled = true; });
   await Promise.resolve();
   expect(settled).toBe(false);
-  behaviour = 'load';
+  fakes.load = 'load';
   await jest.advanceTimersByTimeAsync(1);
   expect(await stuck).toBeNull();
   await jest.advanceTimersByTimeAsync(10);
@@ -164,14 +132,14 @@ test('a picture that never loads gives up at the timeout, and the queue moves on
 test('a late load from a call that gave up settles nothing of the next call', async () => {
   jest.useFakeTimers();
   const pool = createImagePool();
-  behaviour = 'never';
+  fakes.load = 'never';
   const stuck = pool.draw('data:stuck', paint);
   await jest.advanceTimersByTimeAsync(IMAGE_LOAD_TIMEOUT_MS);
   expect(await stuck).toBeNull();
   // The handlers were detached on settle: the event that comes too late
   // reaches nothing.
   expect(images[0].onload).toBeNull();
-  behaviour = 'load';
+  fakes.load = 'load';
   const next = pool.draw('data:next', paint);
   await jest.advanceTimersByTimeAsync(10);
   expect(await next).toBe('data:next');
