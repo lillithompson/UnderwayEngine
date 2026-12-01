@@ -37,6 +37,7 @@ import {
   CompUndoEntry, CompositionState, GroupNode, ImageObject, PathSegment,
   SVGObject, TextObject, makeViewport,
 } from '../types';
+import { TEST_DATA, tileFixtures } from './sourceFiles.test-utils';
 
 jest.mock('@/native-shell/bridge/webBridge', () => ({
   logToNative: jest.fn(),
@@ -576,18 +577,6 @@ describe('a group twisted off the quarters survives the arrays', () => {
 
 // ── Round trip: the .tile fixtures ─────────────────────────────────────
 
-const TEST_DATA = path.join(__dirname, '../../test_data');
-
-function findTiles(dir: string, prefix = ''): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) out.push(...findTiles(path.join(dir, entry.name), rel));
-    else if (entry.name.endsWith('.tile')) out.push(rel);
-  }
-  return out.sort();
-}
-
 function loadTile(rel: string): CompositionState {
   const data = new Uint8Array(fs.readFileSync(path.join(TEST_DATA, rel)));
   const { meta } = deserializeComposition(zlib.inflateSync(data));
@@ -606,7 +595,7 @@ function loadTile(rel: string): CompositionState {
 }
 
 describe('every .tile fixture survives the round trip', () => {
-  test.each(findTiles(TEST_DATA))('%s', (rel) => {
+  test.each(tileFixtures())('%s', (rel) => {
     expectRoundTrips(loadTile(rel));
   });
 });
@@ -800,7 +789,7 @@ describe('a graph-backed leaf carries no local caches', () => {
   });
 
   test('every .tile fixture', () => {
-    for (const rel of findTiles(TEST_DATA)) expectNoLocals(loadTile(rel));
+    for (const rel of tileFixtures()) expectNoLocals(loadTile(rel));
   });
 
   test('ungrouping keeps the node where it was', () => {

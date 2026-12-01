@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { svgArcCentre, svgArcPieces, svgArcPoint, svgArcToCubics, SvgArcCentre } from '../svgArc';
+import { packageSourcesWhere } from './sourceFiles.test-utils';
 
 // The engine's one conversion of an SVG arc from the endpoints it is written
 // with to the centre form it is drawn from (SVG 1.1 F.6.5, F.6.6). What each
@@ -183,21 +184,6 @@ describe('one arc conversion', () => {
 
   test('no other source in the packages carries the endpoint-to-centre arithmetic', () => {
     const MARK = 'rx * rx * ry * ry';
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          if (entry.name !== '__tests__' && entry.name !== 'node_modules') walk(full);
-        } else if (/\.tsx?$/.test(entry.name) && fs.readFileSync(full, 'utf8').includes(MARK)) {
-          hits.push(path.relative(PACKAGES, full).split(path.sep).join('/'));
-        }
-      }
-    };
-    for (const pkg of fs.readdirSync(PACKAGES)) {
-      const src = path.join(PACKAGES, pkg, 'src');
-      if (fs.existsSync(src)) walk(src);
-    }
-    expect(hits).toEqual(['engine/src/svgArc.ts']);
+    expect(packageSourcesWhere((src) => src.includes(MARK))).toEqual(['engine/src/svgArc.ts']);
   });
 });

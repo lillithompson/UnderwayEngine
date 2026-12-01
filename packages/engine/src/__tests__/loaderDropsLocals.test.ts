@@ -28,12 +28,11 @@ import * as zlib from 'zlib';
 import { deserializeComposition } from '../compositionBinaryFormat';
 import { LOCAL_CACHE_FIELDS } from '../legacyLocalCaches';
 import { CompositionState, makeViewport } from '../types';
+import { TEST_DATA, tileFixtures } from './sourceFiles.test-utils';
 
 jest.mock('@/native-shell/bridge/webBridge', () => ({
   logToNative: jest.fn(),
 }));
-
-const TEST_DATA = path.join(__dirname, '../../test_data');
 
 /**
  * Spelled out rather than imported from `legacyLocalCaches`: a test that
@@ -49,16 +48,6 @@ const LOCAL_CACHE_KEYS = [
   'localTileWidthL0', 'localTileHeightL0',
   'localTileOffsetXL0', 'localTileOffsetYL0',
 ] as const;
-
-function findTiles(dir: string, prefix = ''): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) out.push(...findTiles(path.join(dir, entry.name), rel));
-    else if (entry.name.endsWith('.tile')) out.push(rel);
-  }
-  return out.sort();
-}
 
 function loadTile(rel: string): CompositionState {
   const data = new Uint8Array(fs.readFileSync(path.join(TEST_DATA, rel)));
@@ -90,7 +79,7 @@ function leavesOf(state: CompositionState): Record<string, unknown>[] {
   ] as unknown as Record<string, unknown>[];
 }
 
-const TILES = findTiles(TEST_DATA);
+const TILES = tileFixtures();
 
 describe('the loader drops the persisted local caches', () => {
   it.each(TILES)('%s loads with no local cache on any leaf', (rel) => {

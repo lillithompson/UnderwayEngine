@@ -59,6 +59,7 @@ next free one here:
 - **The engine ships no content.** Apps register bundled samples/tutorials via `registerBuiltInContent()` (`src/content.ts`) and serve the files themselves.
 - **Platform access is injected.** Anything touching Expo/RN goes through an interface the app implements; `src/loadTile.ts` is the one remaining direct Expo import (jest maps it to its mock).
 - `packages/shell/src/{app,components,server}` are Expo-host pieces excluded from this repo's typecheck — they compile inside a consuming Expo project. `apps/boolean-spike` is excluded too, and checked by its own `tsconfig.json` (Commands, above).
+- A test that walks a tree (the packages' sources, read as text for a pattern that has one home, or every `.tile` fixture) walks it with `packages/engine/src/__tests__/sourceFiles.test-utils.ts`, and `sourceFiles.test.ts` beside it refuses a suite in the packages that writes a recursive walk of its own.
 - Grid levels: layers/textures exist for L0–L4 only (`MAX_LAYER_LEVEL`); levels 5–6 are composition-editor snap levels.
 - Consumers import via workspace/`file:` deps for now; no npm publishing until a second project actually consumes it.
 

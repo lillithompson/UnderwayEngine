@@ -23,23 +23,11 @@ import * as zlib from 'zlib';
 import { deserializeComposition } from '../compositionBinaryFormat';
 import { worldSnapshotText } from '../worldSnapshot';
 import { CompositionState, makeViewport } from '../types';
+import { TEST_DATA, tileFixtures } from './sourceFiles.test-utils';
 
 jest.mock('@/native-shell/bridge/webBridge', () => ({
   logToNative: jest.fn(),
 }));
-
-const TEST_DATA = path.join(__dirname, '../../test_data');
-
-/** Every `.tile` under test_data, recursively, as repo-relative names. */
-function findTiles(dir: string, prefix = ''): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) out.push(...findTiles(path.join(dir, entry.name), rel));
-    else if (entry.name.endsWith('.tile')) out.push(rel);
-  }
-  return out.sort();
-}
 
 function loadTile(rel: string): CompositionState {
   const data = new Uint8Array(fs.readFileSync(path.join(TEST_DATA, rel)));
@@ -77,7 +65,7 @@ function loadTile(rel: string): CompositionState {
   return state;
 }
 
-const TILES = findTiles(TEST_DATA);
+const TILES = tileFixtures();
 
 describe('world-space snapshots of the .tile fixtures', () => {
   test('there are fixtures to snapshot', () => {

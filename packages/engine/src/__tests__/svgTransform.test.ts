@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { applyMatrix, multiplyMatrices, parseTransform } from '../svgTransform';
+import { packageSourcesWhere } from './sourceFiles.test-utils';
 
 // The engine's one reader of an SVG `transform` attribute (report bbf6797b:
 // simplifySVG and figureToPaths each had their own, with two rotations
@@ -97,22 +98,7 @@ describe('one transform reader', () => {
   });
 
   test('no other source in the packages parses a transform list', () => {
-    const PACKAGES = path.resolve(SRC, '..', '..');
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          if (entry.name !== '__tests__' && entry.name !== 'node_modules') walk(full);
-        } else if (/\.tsx?$/.test(entry.name) && /function (parseTransform|multiplyMatrices)\(/.test(fs.readFileSync(full, 'utf8'))) {
-          hits.push(path.relative(PACKAGES, full).split(path.sep).join('/'));
-        }
-      }
-    };
-    for (const pkg of fs.readdirSync(PACKAGES)) {
-      const src = path.join(PACKAGES, pkg, 'src');
-      if (fs.existsSync(src)) walk(src);
-    }
-    expect(hits).toEqual(['engine/src/svgTransform.ts']);
+    expect(packageSourcesWhere((src) => /function (parseTransform|multiplyMatrices)\(/.test(src)))
+      .toEqual(['engine/src/svgTransform.ts']);
   });
 });

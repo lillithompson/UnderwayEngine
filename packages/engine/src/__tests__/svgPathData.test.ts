@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { PathDataSink, readPathData } from '../svgPathData';
+import { packageSourcesWhere } from './sourceFiles.test-utils';
 
 // The engine's one reader of SVG path data. Each test reads a `d` into a
 // sink that records every call, in absolute coordinates, so what is pinned
@@ -292,29 +293,9 @@ describe('one reader of path data', () => {
     expect(src).not.toMatch(/function tokenize\w*\(/);
   });
 
-  /** Every source in the packages (tests aside) whose text passes `has`. */
-  const sourcesWhere = (has: (src: string) => boolean): string[] => {
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          if (entry.name !== '__tests__' && entry.name !== 'node_modules') walk(full);
-        } else if (/\.tsx?$/.test(entry.name) && has(fs.readFileSync(full, 'utf8'))) {
-          hits.push(path.relative(PACKAGES, full).split(path.sep).join('/'));
-        }
-      }
-    };
-    for (const pkg of fs.readdirSync(PACKAGES)) {
-      const src = path.join(PACKAGES, pkg, 'src');
-      if (fs.existsSync(src)) walk(src);
-    }
-    return hits;
-  };
-
   test('no other source in the packages carries the path-data number pattern', () => {
     const NUMBER_PATTERN = '(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?';
-    expect(sourcesWhere((src) => src.includes(NUMBER_PATTERN))).toEqual(['engine/src/svgPathData.ts']);
+    expect(packageSourcesWhere((src) => src.includes(NUMBER_PATTERN))).toEqual(['engine/src/svgPathData.ts']);
   });
 
   test("the export's count of control vertices reads path data with readPathData", () => {
@@ -331,6 +312,6 @@ describe('one reader of path data', () => {
     const LETTERS = [...'MLHVCSQTAZ'];
     const holdsLetterClass = (src: string) => [...src.matchAll(/\[((?:[^\]\\\n]|\\.)+)\]/g)]
       .some((m) => { const set = new Set(m[1].toUpperCase()); return LETTERS.every((c) => set.has(c)); });
-    expect(sourcesWhere(holdsLetterClass)).toEqual(['engine/src/svgPathData.ts']);
+    expect(packageSourcesWhere(holdsLetterClass)).toEqual(['engine/src/svgPathData.ts']);
   });
 });
