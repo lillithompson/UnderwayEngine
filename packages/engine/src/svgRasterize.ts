@@ -21,6 +21,7 @@
  */
 
 import { canvasHasTransparency } from './canvasAlpha';
+import { releaseCanvas } from './canvasRelease';
 
 let _pooledCanvas: HTMLCanvasElement | null = null;
 let _pooledImg: HTMLImageElement | null = null;
@@ -214,8 +215,7 @@ async function _rasterizeInner<T>(
   } finally {
     // Release the canvas backing store (IOSurface on iOS) immediately
     // so the pooled element holds no GPU memory between calls.
-    canvas.width = 0;
-    canvas.height = 0;
+    releaseCanvas(canvas);
     img.onload = null;
     img.onerror = null;
     img.src = '';
