@@ -25,6 +25,8 @@
  * `img.decode()` and not merely `load` before it draws (see loadDecoded).
  */
 
+import { releaseCanvas } from './canvasRelease';
+
 /** How long a picture may take to load before the call gives up on it. */
 export const IMAGE_LOAD_TIMEOUT_MS = 15000;
 
@@ -92,11 +94,10 @@ async function drawPooled<T>(
     return null;
   } finally {
     // Release the canvas backing store (IOSurface on iOS) now, so the
-    // pooled element holds no GPU memory between calls, and let the
-    // decoded frame go: the image is module-wide and would otherwise hold
-    // this picture until the next one.
-    canvas.width = 0;
-    canvas.height = 0;
+    // pooled element holds no GPU memory between calls (the one release,
+    // canvasRelease.ts), and let the decoded frame go: the image is
+    // module-wide and would otherwise hold this picture until the next one.
+    releaseCanvas(canvas);
     img.onload = null;
     img.onerror = null;
     img.src = '';
