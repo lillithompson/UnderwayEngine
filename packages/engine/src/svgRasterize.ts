@@ -1,55 +1,34 @@
 /**
- * Rasterize an SVG string to RGBA pixels using a canvas element.
- * Returns null if rasterization fails.
+ * Rasterize an SVG string to RGBA pixels, or to an encoded image, using a
+ * canvas element. Returns null if rasterization fails.
  *
- * The canvas and Image element are pooled module-wide: on iOS a fresh
- * <canvas> allocates a ~4 MB IOSurface backing store per call, and
- * WebKit's RemoteLayerTree frequently fails to reclaim old surfaces,
- * so allocating one per thumbnail caused multi-GB GPU-memory churn.
- *
- * Multiple independent callers (figureTextureCache, thumbnail,
- * compositionExport, eyedropperSnapshot) may invoke this
- * function concurrently from separate Promise chains. Because the pooled
- * Image and Canvas are shared singletons, concurrent calls would overwrite
- * each other's img.onload / img.src, causing the earlier call's promise to
- * never resolve (15-second timeout). The internal _queue serializes access
- * so at most one call uses the pooled resources at a time.
- *
- * Pooling has a second consequence: the element carries the PREVIOUS call's
- * decoded frame into the next one, so a call must wait for `img.decode()`
- * and not merely `load` before it draws. See _rasterizeInner.
+ * Every export here draws through ONE pooled <img> and <canvas>
+ * (imagePool.ts, whose header has the why of it): pooled because a fresh
+ * <canvas> per call churned iOS's GPU memory by gigabytes; serialized,
+ * because independent callers (figureTextureCache, thumbnail,
+ * compositionExport, eyedropperSnapshot) call concurrently from separate
+ * Promise chains and would otherwise overwrite each other's img.onload /
+ * img.src; and drawn only once `img.decode()` has the frame for THIS svg,
+ * because the pooled element carries the previous call's into the next.
+ * What is here is the SVG's half: its data URI, the canvas sized and
+ * drawn, and each export's encode.
  */
 
 import { canvasHasTransparency } from './canvasAlpha';
+import { createImagePool } from './imagePool';
 
-let _pooledCanvas: HTMLCanvasElement | null = null;
-let _pooledImg: HTMLImageElement | null = null;
-
-/** Serialization queue — ensures at most one call uses the pooled
- *  canvas / image at a time. See module doc for the full rationale. */
-let _queue: Promise<unknown> = Promise.resolve();
-
-function getPooledCanvas(): HTMLCanvasElement {
-  if (!_pooledCanvas) _pooledCanvas = document.createElement('canvas');
-  return _pooledCanvas;
-}
-
-function getPooledImage(): HTMLImageElement {
-  if (!_pooledImg) _pooledImg = new Image();
-  return _pooledImg;
-}
+/** The rasterizer's pool, shared by every export below. */
+const _pool = createImagePool();
 
 export function rasterizeSvgToObjectURL(
   svg: string,
   width: number,
   height: number,
 ): Promise<string | null> {
-  const job = _queue.then(() => _rasterizeInner(svg, width, height, false, async (canvas) => {
+  return _rasterizeInner(svg, width, height, false, async (canvas) => {
     const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     return blob ? URL.createObjectURL(blob) : null;
-  }));
-  _queue = job.catch(() => {});
-  return job;
+  });
 }
 
 export function rasterizeSvgToPixels(
@@ -57,14 +36,10 @@ export function rasterizeSvgToPixels(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const job = _queue.then(() => _rasterizeInner(svg, width, height, false, (_canvas, ctx) => {
+  return _rasterizeInner(svg, width, height, false, (_canvas, ctx) => {
     const imageData = ctx.getImageData(0, 0, width, height);
     return new Uint8Array(imageData.data.buffer);
-  }));
-  // Advance the queue with .catch so a failure in one call doesn't
-  // prevent subsequent calls from running.
-  _queue = job.catch(() => {});
-  return job;
+  });
 }
 
 /**
@@ -81,10 +56,7 @@ export function rasterizeSvgToPngDataUri(
   width: number,
   height: number,
 ): Promise<string | null> {
-  const job = _queue.then(() => _rasterizeInner(svg, width, height, false, (canvas) =>
-    canvas.toDataURL('image/png')));
-  _queue = job.catch(() => {});
-  return job;
+  return _rasterizeInner(svg, width, height, false, (canvas) => canvas.toDataURL('image/png'));
 }
 
 /**
@@ -118,14 +90,12 @@ export function rasterizeSvgToImageDataUri(
   jpegQuality: number,
   paint?: RasterPaint,
 ): Promise<string | null> {
-  const job = _queue.then(() => _rasterizeInner(svg, width, height, false, (canvas, ctx) => {
+  return _rasterizeInner(svg, width, height, false, (canvas, ctx) => {
     if (paint) paint(ctx, width, height);
     return canvasHasTransparency(ctx, width, height)
       ? canvas.toDataURL('image/png')
       : canvas.toDataURL('image/jpeg', jpegQuality);
-  }));
-  _queue = job.catch(() => {});
-  return job;
+  });
 }
 
 /**
@@ -140,64 +110,26 @@ export function rasterizeSvgToJpegDataUri(
   height: number,
   quality: number,
 ): Promise<string | null> {
-  const job = _queue.then(() => _rasterizeInner(svg, width, height, true, (canvas) =>
-    canvas.toDataURL('image/jpeg', quality)));
-  _queue = job.catch(() => {});
-  return job;
+  return _rasterizeInner(svg, width, height, true, (canvas) => canvas.toDataURL('image/jpeg', quality));
 }
 
 /**
- * Shared pooled-canvas rasterization core: load the SVG into the pooled
- * <img>, size the pooled <canvas>, optionally paint an opaque white
- * backdrop (for the alpha-less JPEG encoder), draw, then hand the
- * canvas/context to `encode`. The pooled backing store is released in
- * `finally` regardless. See the module doc for the pooling/serialization
- * rationale — all callers funnel through the `_queue` so only one uses the
- * shared canvas at a time.
+ * The SVG's half of every export: draw the SVG through the pool (loaded,
+ * its frame decoded, all let go after — imagePool.ts), into the canvas
+ * sized to the export, optionally over an opaque white backdrop (for the
+ * alpha-less JPEG encoder), then hand the canvas/context to `encode`. Null
+ * where the SVG will not load or decode, the context is refused, or
+ * `encode` answers null or throws. The data URI is made when the call's
+ * turn comes, so a call queued behind others holds only its svg.
  */
-async function _rasterizeInner<T>(
+function _rasterizeInner<T>(
   svg: string,
   width: number,
   height: number,
   opaqueBackground: boolean,
   encode: (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => T | null | Promise<T | null>,
 ): Promise<T | null> {
-  const canvas = getPooledCanvas();
-  const img = getPooledImage();
-
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('SVG image load timed out')), 15000);
-      // Detach on settle so a late event from THIS src can't also resolve
-      // the next call's promise — the element outlives every call.
-      const settle = (done: () => void) => () => {
-        clearTimeout(timer);
-        img.onload = null;
-        img.onerror = null;
-        done();
-      };
-      img.onload = settle(resolve);
-      img.onerror = settle(() => reject(new Error('Failed to load SVG as image')));
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    });
-
-    // `load` only means the bytes arrived. WebKit decodes an SVG <img>
-    // lazily, and until the new frame is ready the POOLED element still
-    // holds the one decoded for the previous call — so drawImage in that
-    // window paints the previous SVG. Every caller here draws the same
-    // document repeatedly (a journal page exported at three sizes, a
-    // figure re-rasterized after an edit), so the stale frame is a
-    // plausible-looking earlier version of the same artwork rather than an
-    // obvious glitch: it is why an entry's thumbnail could come back
-    // showing the page as it was one edit ago. decode() resolves only once
-    // the frame backing THIS src is ready to draw.
-    //
-    // Deliberately not swallowed: a rejected decode means the frame is not
-    // ready, and drawing anyway would produce exactly the stale-image bug
-    // this prevents. Callers treat null as "no image this time" and keep
-    // whatever they had, which is the safe outcome.
-    if (typeof img.decode === 'function') await img.decode();
-
+  return _pool.draw(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, (img, canvas) => {
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -208,16 +140,6 @@ async function _rasterizeInner<T>(
       ctx.fillRect(0, 0, width, height);
     }
     ctx.drawImage(img, 0, 0, width, height);
-    return await encode(canvas, ctx);
-  } catch {
-    return null;
-  } finally {
-    // Release the canvas backing store (IOSurface on iOS) immediately
-    // so the pooled element holds no GPU memory between calls.
-    canvas.width = 0;
-    canvas.height = 0;
-    img.onload = null;
-    img.onerror = null;
-    img.src = '';
-  }
+    return encode(canvas, ctx);
+  });
 }
