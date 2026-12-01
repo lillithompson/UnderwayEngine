@@ -755,8 +755,8 @@ function contentOnlyNode(
     for (const k of new Set([...Object.keys(view), ...Object.keys(incoming)])) {
       if (view[k] !== incoming[k]) content[k] = incoming[k];
     }
-    // `name` and `locked` are the two node fields `leafNodeFromLegacy`
-    // lifts off the leaf, so they follow the content. Set before the
+    // `name` and `locked` are the two node fields a leaf's node lifts off
+    // the leaf (`leafFieldsOf`), so they follow the content. Set before the
     // render, which reads the name back off the node.
     const { name: _name, locked: _locked, ...rest } = node;
     const next: SceneNode = {
@@ -768,8 +768,7 @@ function contentOnlyNode(
       // (drawnLeafFor) took it for a ghost and drew it without its group:
       // a member of a quarter-turned group came out on its un-turned box.
       content: (base === view ? leaf : content) as unknown as LegacyLeaf,
-      ...(content.name !== undefined ? { name: content.name as string } : {}),
-      ...(content.locked ? { locked: true } : {}),
+      ...leafFieldsOf(content as { name?: string; locked?: boolean }),
     };
     if (sameRender(renderLegacyLeaf(graph, next, world), leaf)) return next;
   }
@@ -878,6 +877,23 @@ export function graphDescribes(graph: SceneGraph, state: Partial<SceneArrays>): 
 }
 
 /**
+ * The node fields a leaf's node lifts off the leaf itself: its name and
+ * its lock, each written only when it is there. Written once, for both
+ * the read-in ({@link leafNodeFromLegacy}) and the re-read's
+ * `contentOnlyNode`, so one scene has one shape however its leaves came
+ * into the graph: an unnamed leaf's node carries no `name` key at all, as
+ * an unlocked one carries no `locked`. The read-in used to write
+ * `name: undefined` and the re-read nothing, and a graph compared by
+ * strict equality told two spellings of the same scene apart.
+ */
+function leafFieldsOf(leaf: { name?: string; locked?: boolean }): Pick<SceneNode, 'name' | 'locked'> {
+  return {
+    ...(leaf.name !== undefined ? { name: leaf.name } : {}),
+    ...(leaf.locked ? { locked: true } : {}),
+  };
+}
+
+/**
  * One legacy leaf as a graph node, its pose read off its world fields.
  *
  * `toLocal` is the inverse of the parent group's world matrix — the
@@ -979,7 +995,7 @@ export function leafNodeFromLegacy(
     const toOwnExact = residual ? matMul(residual, toOwn) : toOwn;
     const localSegments = mapSegments(segments, toOwnExact);
     return {
-      id: leaf.id, kind: 'svg', name: leaf.name, parentId,
+      id: leaf.id, kind: 'svg', parentId,
       transform: said,
       localSegments,
       ...(svg.cellWidth !== undefined && svg.cellHeight !== undefined ? {
@@ -1004,14 +1020,14 @@ export function leafNodeFromLegacy(
           width: svg.creationBox.width, height: svg.creationBox.height,
         }),
       } : {}),
-      ...(leaf.locked ? { locked: true } : {}),
+      ...leafFieldsOf(leaf),
       content: leaf,
     };
   }
 
   const { transform: world, localBox } = poseToTransform(pose);
   return {
-    id: leaf.id, kind, name: leaf.name, parentId,
+    id: leaf.id, kind, parentId,
     // A grouped leaf's local pose is its world pose with the group
     // divided out; spelled with the leaf's own flips where that fits, so
     // the view keeps reading a mirrored member as mirrored.
@@ -1019,7 +1035,7 @@ export function leafNodeFromLegacy(
       ? respellMirror(decomposeMatrix(matMul(toLocal, localMatrix(world))), world)
       : world,
     localBox,
-    ...(leaf.locked ? { locked: true } : {}),
+    ...leafFieldsOf(leaf),
     content: leaf,
   };
 }
