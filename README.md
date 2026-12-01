@@ -18,7 +18,15 @@ The shared engine behind Underway's creative apps — extracted from [Facet/Tile
 ```sh
 npm test            # jest — the suite extracted with the engine
 npm run typecheck   # tsc --noEmit
+npx tsc --noEmit -p apps/boolean-spike   # the spike, where polygon-clipping is installed
 ```
+
+`npm run typecheck` reads nothing an app that vendors the engine does not
+install, so it runs clean from an app's `vendor/UnderwayEngine` as well as
+from a clone of this repo. `apps/boolean-spike` is outside it: its kernel
+is `polygon-clipping`, which only this repo's own `npm install` brings, so
+the spike has its own `tsconfig.json` and is checked from a clone of this
+repo.
 
 ## Loopback ports
 
@@ -50,7 +58,7 @@ next free one here:
 
 - **The engine ships no content.** Apps register bundled samples/tutorials via `registerBuiltInContent()` (`src/content.ts`) and serve the files themselves.
 - **Platform access is injected.** Anything touching Expo/RN goes through an interface the app implements; `src/loadTile.ts` is the one remaining direct Expo import (jest maps it to its mock).
-- `packages/shell/src/{app,components,server}` are Expo-host pieces excluded from this repo's typecheck — they compile inside a consuming Expo project.
+- `packages/shell/src/{app,components,server}` are Expo-host pieces excluded from this repo's typecheck — they compile inside a consuming Expo project. `apps/boolean-spike` is excluded too, and checked by its own `tsconfig.json` (Commands, above).
 - Grid levels: layers/textures exist for L0–L4 only (`MAX_LAYER_LEVEL`); levels 5–6 are composition-editor snap levels.
 - Consumers import via workspace/`file:` deps for now; no npm publishing until a second project actually consumes it.
 

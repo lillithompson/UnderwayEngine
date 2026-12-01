@@ -35,6 +35,7 @@
     "packages/shell/src/server",
     "packages/shell/modules",
     "packages/editor-ui",
-    "packages/editor"
+    "packages/editor",
+    "apps/boolean-spike"
   ]
 }
