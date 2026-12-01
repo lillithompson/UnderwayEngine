@@ -298,6 +298,19 @@ export function isPoseOp(op: CompUndoOp): boolean {
   return POSE_OPS.has(op.op);
 }
 
+/**
+ * True when the graph path runs `op` as CONTENT, over the arrays, in the
+ * given direction: exactly when `legacyOpToSceneOps` (forward) or
+ * `invertOnGraph` (back) would return `null` for it, but asked without a
+ * graph. Neither looks at the graph to decide — every pose op translates,
+ * whatever the graph holds — and that is what lets `applyCompOps` leave
+ * the graph behind across a run of content ops and catch it up once.
+ */
+export function travelsAsContent(op: CompUndoOp, forward: boolean): boolean {
+  if (forward) return !isPoseOp(op);
+  return op.op !== 'ungroupFigures' && invertLegacyOp(op) === null;
+}
+
 const POSE_OPS: ReadonlySet<string> = new Set([
   'setTransform',
   'moveNode', 'transformGroup', 'setNodeRotation', 'editImage',

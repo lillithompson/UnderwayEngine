@@ -74,3 +74,15 @@ test('a text download goes the same way', async () => {
 test('the URL lasts long enough to answer a prompt', () => {
   expect(DOWNLOAD_URL_LIFETIME_MS).toBeGreaterThanOrEqual(30_000);
 });
+
+test('a base64 PNG downloads as the bytes it encodes', async () => {
+  // Decoded by the engine's fromBase64 (DrawBots report 86055840), not an
+  // atob and a charCodeAt loop of the bridge's own.
+  const bytes = new Uint8Array(1000);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 151 + 7) & 0xff;
+  await expect(shareFile(Buffer.from(bytes).toString('base64'), 'page.png', 'image/png'))
+    .resolves.toEqual({ success: true });
+  const blob = (URL.createObjectURL as jest.Mock).mock.calls[0][0] as Blob;
+  expect(blob.type).toBe('image/png');
+  expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
+});

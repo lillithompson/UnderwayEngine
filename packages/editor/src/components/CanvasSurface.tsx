@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import type { CSSProperties } from 'react';
 import { GLView } from 'expo-gl';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
-import { CompositionRenderer } from '@/engine/gl/compositionRenderer';
+import { CompositionRenderer, GRID_GL_CONTEXT_ATTRIBUTES } from '@/engine/gl/compositionRenderer';
 import { TweenHandle, cubicOut, mix, tween } from '@/engine/motion';
 import {
   applyCompOps, computeSVGBbox, findItem, findSceneObjectAtCell,
@@ -353,6 +353,17 @@ const REVEAL_GLIDE_MS = 520;
  * moment longer.
  */
 const DRAW_LEVEL_SETTLE_MS = 250;
+
+/**
+ * The grid canvas's GLView props beyond its size and boot: the context
+ * attributes (compositionRenderer.ts, GRID_GL_CONTEXT_ATTRIBUTES — no
+ * multisampling, no depth or stencil buffer). One object for the page, as
+ * the attributes are: the web GLView remakes its context whenever the prop
+ * is another object. Spread, because expo-gl's types are its native view's,
+ * which has no `webglContextAttributes`; the editor only runs on the web
+ * one, which reads it.
+ */
+const GRID_GL_VIEW_PROPS = { webglContextAttributes: GRID_GL_CONTEXT_ATTRIBUTES };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PEAK_CURSOR_OPACITY = 0.85;
@@ -7132,6 +7143,7 @@ export function CanvasSurface({
       <GLView
         style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
         onContextCreate={onContextCreate}
+        {...GRID_GL_VIEW_PROPS}
       />
       <div
         ref={worldRef}

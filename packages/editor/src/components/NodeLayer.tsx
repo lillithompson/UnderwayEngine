@@ -234,79 +234,87 @@ export const SvgNodeLayer = React.memo(function SvgNodeLayer(
     overflow: 'visible',
     display: 'block',
   };
+  // The paint host: the shape's svg (or its two halves and the paint canvas
+  // between them). `isolation` confines the paint layer's blend to this
+  // shape — the canvas is a real CSS layer, whose blend would otherwise
+  // reach whatever the page shows beneath the node. The whole-object
+  // opacity a split shape's halves no longer carry is worn here, so fill,
+  // paint and outline fade as one layer, as the markup's wrapper faded them.
+  const hostLook: CSSProperties = {
+    isolation: paintOverlay ? 'isolate' : undefined,
+    opacity: split && split.opacity < 1 ? split.opacity : undefined,
+    // Shadow + glow, cast from THIS markup's own alpha — the shape's
+    // outline, dashes and all — instead of from the bbox behind it.
+    // Applied on the host — the matrix wrapper itself, or a box filling it —
+    // rather than on the outer box, so the matrix turns the finished result
+    // (CSS filters an element in its own frame, then transforms it), which
+    // is the order the export takes (effects in world space, the node's
+    // angle around the whole of it).
+    //
+    // …and NOTHING of the kind where the rings below are drawing them,
+    // or the shape would cast every outward effect twice.
+    filter: outlineCells === undefined ? shadowGlowDropShadow(node.effects) : undefined,
+  };
+  const content = split && paintOverlay ? (
+    <>
+      <svg
+        {...{ [SHAPE_FILL_SVG_ATTR]: '' }}
+        width="100%"
+        height="100%"
+        viewBox={viewBox}
+        preserveAspectRatio="none"
+        style={contentSvgStyle}
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: split.fill }}
+      />
+      {/* The committed paint layer: the low-res bitmap at its texel size
+          (width/height attrs), CSS-stretched over the frame, cut to the
+          outline by the fill half's own clip and composited with its one
+          blend mode. data-paint-committed: a paint stroke hides it and
+          mounts its working canvas in its place (CanvasSurface), so the
+          shape never wears the old ink and the new. */}
+      <canvas
+        data-paint-committed=""
+        ref={paintCanvasRef}
+        width={paintOverlay.cols}
+        height={paintOverlay.rows}
+        style={paintCanvasStyle(paintOverlay, split.paintClipId) as CSSProperties}
+      />
+      <svg
+        {...{ [SHAPE_STROKES_SVG_ATTR]: '' }}
+        width="100%"
+        height="100%"
+        viewBox={viewBox}
+        preserveAspectRatio="none"
+        style={contentSvgStyle}
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: split.strokes }}
+      />
+    </>
+  ) : (
+    <svg
+      {...{ [SHAPE_FILL_SVG_ATTR]: '' }}
+      width="100%"
+      height="100%"
+      viewBox={viewBox}
+      preserveAspectRatio="none"
+      style={contentSvgStyle}
+      // eslint-disable-next-line react/no-danger
+      dangerouslySetInnerHTML={{ __html: whole!.html }}
+    />
+  );
+  // A shape with nothing in its matrix wrapper but its own svg — no cast
+  // ring before it, no host's marking after it: every line a pen lays,
+  // which is nearly every node on a page — is its own paint host. The
+  // wrapper IS the host's box (the host filled it, `inset: 0`), so the
+  // look the host wore and everything a stroke preview mounts in it land
+  // where they did, and the node is one element shorter: on a page of
+  // 3,000 trail nodes, 19 MB of the WebContent process's 287 (DrawBots
+  // report 0ed74cc4).
+  const selfHosted = outlineCasts.length === 0 && (children === undefined || children === null);
   const host = (
-    // The paint host: the shape's svg (or its two halves and the paint canvas
-    // between them). `isolation` confines the paint layer's blend to this
-    // shape — the canvas is a real CSS layer, whose blend would otherwise
-    // reach whatever the page shows beneath the node. The whole-object
-    // opacity a split shape's halves no longer carry is worn here, so fill,
-    // paint and outline fade as one layer, as the markup's wrapper faded them.
-    <div
-      data-paint-host=""
-      style={{
-        position: 'absolute',
-        inset: 0,
-        isolation: paintOverlay ? 'isolate' : undefined,
-        opacity: split && split.opacity < 1 ? split.opacity : undefined,
-        // Shadow + glow, cast from THIS markup's own alpha — the shape's
-        // outline, dashes and all — instead of from the bbox behind it.
-        // Applied here rather than on the outer box so the matrix wrapper
-        // turns the finished result, which is the order the export takes
-        // (effects in world space, the node's angle around the whole of it).
-        //
-        // …and NOTHING of the kind where the rings below are drawing them,
-        // or the shape would cast every outward effect twice.
-        filter: outlineCells === undefined ? shadowGlowDropShadow(node.effects) : undefined,
-      }}
-    >
-      {split && paintOverlay ? (
-        <>
-          <svg
-            {...{ [SHAPE_FILL_SVG_ATTR]: '' }}
-            width="100%"
-            height="100%"
-            viewBox={viewBox}
-            preserveAspectRatio="none"
-            style={contentSvgStyle}
-            // eslint-disable-next-line react/no-danger
-            dangerouslySetInnerHTML={{ __html: split.fill }}
-          />
-          {/* The committed paint layer: the low-res bitmap at its texel size
-              (width/height attrs), CSS-stretched over the frame, cut to the
-              outline by the fill half's own clip and composited with its one
-              blend mode. data-paint-committed: a paint stroke hides it and
-              mounts its working canvas in its place (CanvasSurface), so the
-              shape never wears the old ink and the new. */}
-          <canvas
-            data-paint-committed=""
-            ref={paintCanvasRef}
-            width={paintOverlay.cols}
-            height={paintOverlay.rows}
-            style={paintCanvasStyle(paintOverlay, split.paintClipId) as CSSProperties}
-          />
-          <svg
-            {...{ [SHAPE_STROKES_SVG_ATTR]: '' }}
-            width="100%"
-            height="100%"
-            viewBox={viewBox}
-            preserveAspectRatio="none"
-            style={contentSvgStyle}
-            // eslint-disable-next-line react/no-danger
-            dangerouslySetInnerHTML={{ __html: split.strokes }}
-          />
-        </>
-      ) : (
-        <svg
-          {...{ [SHAPE_FILL_SVG_ATTR]: '' }}
-          width="100%"
-          height="100%"
-          viewBox={viewBox}
-          preserveAspectRatio="none"
-          style={contentSvgStyle}
-          // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: whole!.html }}
-        />
-      )}
+    <div data-paint-host="" style={{ position: 'absolute', inset: 0, ...hostLook }}>
+      {content}
     </div>
   );
   return (
@@ -320,43 +328,49 @@ export const SvgNodeLayer = React.memo(function SvgNodeLayer(
       // on the bbox and never reaches it (engine/fade.ts).
       style={outerStyle(frame, fadedBorderEffects(node))}
     >
-      <div style={innerStyle(frame)}>
-        {outlineCasts.map((cast) => (
-          <svg
-            key={cast.key}
-            aria-hidden
-            width="100%"
-            height="100%"
-            viewBox={`${box.x * u} ${box.y * u} ${w * u} ${h * u}`}
-            preserveAspectRatio="none"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              overflow: 'visible',
-              display: 'block',
-              // The offset is a WORLD length, and this element is in the
-              // node's own frame — the same conversion the text layer's
-              // shadow makes (`worldOffsetInNodeFrame`).
-              transform: outlineCastTransform(cast, drawn),
-              // Half the CSS radius is the σ both renderers blur by
-              // (paintSvg's BLUR_SIGMA_PER_RADIUS), and the alpha is spent
-              // once on the whole ring rather than on every stroke in it.
-              filter: `blur(${(castSoftness(cast.effect) / 2) * BASE_CELL_PX}px)`,
-              opacity: cast.effect.alpha,
-            }}
-            // eslint-disable-next-line react/no-danger
-            dangerouslySetInnerHTML={{
-              __html: buildSVGObjectContent(
-                outlineCastObject(geometry.object, cast.effect, strokeScale, u),
-                strokeScaleForUnits(strokeScale, u), u,
-                { nonScaling: false },
-              ),
-            }}
-          />
-        ))}
-        {host}
-        {children}
-      </div>
+      {selfHosted ? (
+        <div data-paint-host="" style={{ ...innerStyle(frame), ...hostLook }}>
+          {content}
+        </div>
+      ) : (
+        <div style={innerStyle(frame)}>
+          {outlineCasts.map((cast) => (
+            <svg
+              key={cast.key}
+              aria-hidden
+              width="100%"
+              height="100%"
+              viewBox={`${box.x * u} ${box.y * u} ${w * u} ${h * u}`}
+              preserveAspectRatio="none"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                overflow: 'visible',
+                display: 'block',
+                // The offset is a WORLD length, and this element is in the
+                // node's own frame — the same conversion the text layer's
+                // shadow makes (`worldOffsetInNodeFrame`).
+                transform: outlineCastTransform(cast, drawn),
+                // Half the CSS radius is the σ both renderers blur by
+                // (paintSvg's BLUR_SIGMA_PER_RADIUS), and the alpha is spent
+                // once on the whole ring rather than on every stroke in it.
+                filter: `blur(${(castSoftness(cast.effect) / 2) * BASE_CELL_PX}px)`,
+                opacity: cast.effect.alpha,
+              }}
+              // eslint-disable-next-line react/no-danger
+              dangerouslySetInnerHTML={{
+                __html: buildSVGObjectContent(
+                  outlineCastObject(geometry.object, cast.effect, strokeScale, u),
+                  strokeScaleForUnits(strokeScale, u), u,
+                  { nonScaling: false },
+                ),
+              }}
+            />
+          ))}
+          {host}
+          {children}
+        </div>
+      )}
     </div>
   );
 });

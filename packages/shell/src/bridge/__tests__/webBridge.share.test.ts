@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { onNativeMessage, shareBinaryFile, shareFile } from '../webBridge';
 import type { NativeToWebMessage } from '../protocol';
 
@@ -123,4 +125,24 @@ test('two overlapping waits each get their own answer', async () => {
   deliver({ type: 'SHARE_RESULT', payload: { success: true } });
   await expect(share).resolves.toEqual({ success: true });
   await expect(again).resolves.toEqual({ success: true });
+});
+
+test('a large binary share posts the same base64 btoa would, built by the engine encoder and not a byte at a time', async () => {
+  // DrawBots report 13046fb0: the export path built a binary string one
+  // String.fromCharCode at a time and handed it to btoa, which for a 16 MB
+  // export (all pages zipped) held hundreds of megabytes of heap at once.
+  // Past toBase64's 8192-character join chunk, and not a multiple of 3.
+  const bytes = new Uint8Array(3 * 8192 + 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 151 + 7) & 0xff;
+  const p = shareBinaryFile(bytes, 'all.zip', 'application/zip');
+  const sent = JSON.parse(posted[0]).payload.data as string;
+  expect(sent).toBe(Buffer.from(bytes).toString('base64'));
+  deliver({ type: 'SHARE_RESULT', payload: { success: true } });
+  await expect(p).resolves.toEqual({ success: true });
+
+  const src = readFileSync(join(__dirname, '..', 'webBridge.ts'), 'utf8');
+  const body = src.slice(src.indexOf('export function shareBinaryFile('), src.indexOf('export type ImportBinaryFileResult'));
+  expect(body).toContain('toBase64(data)');
+  expect(body).not.toMatch(/fromCharCode|btoa\(|\+=/);
+  expect(src).toMatch(/^import \{[^}]*\btoBase64\b[^}]*\} from '@\/engine\/pngcodec';$/m);
 });

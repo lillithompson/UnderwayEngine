@@ -9,7 +9,7 @@ import { nextGroupName } from './sceneOutlineHelpers';
 import { colorsEqual } from './colorBlend';
 import { SegmentOverrides } from './tileSegmentOverrides';
 import { SceneGraph, computeSVGBbox, fromLegacy, regraphChangedLeaves, toLegacyView } from './sceneGraph';
-import { invertOnGraph, legacyOpToSceneOps } from './legacyOpBridge';
+import { invertOnGraph, legacyOpToSceneOps, travelsAsContent } from './legacyOpBridge';
 import { SceneEntry, applySceneOps, revertSceneOps } from './sceneGraphOps';
 import {
   CompItemRef, GroupHiddenToggle, allDescendantMemberIds, computeGroupHiddenToggle,
@@ -955,22 +955,27 @@ export function buildDuplicateOps(
 export function buildRemoveObjectOp(
   state: CompositionState,
   id: string,
-): { op: 'removeObject'; kind: CompItemKind;
-     item: CompositionFigure | SVGObject | ImageObject | TextObject | PaintObject;
-     sceneOrderIndex?: number } | null {
+): RemoveObjectOp | null {
   for (const adapter of SCENE_ADAPTERS) {
     const item = adapter.getArray(state).find((x) => x.id === id);
-    if (item) {
-      const sceneOrderIndex = state.sceneOrder.indexOf(id);
-      return {
-        op: 'removeObject',
-        kind: adapter.kind,
-        item: adapter.cloneItem(item) as CompositionFigure | SVGObject | ImageObject | TextObject | PaintObject,
-        ...(sceneOrderIndex >= 0 ? { sceneOrderIndex } : {}),
-      };
-    }
+    if (item) return removeObjectOpFor(adapter, item, state.sceneOrder.indexOf(id));
   }
   return null;
+}
+
+type RemoveObjectOp = Extract<CompUndoOp, { op: 'removeObject' }>;
+
+/** The `removeObject` op for `item`, found in `adapter`'s array, standing at
+ *  `sceneOrderIndex` in the scene order it leaves (-1: not in it). */
+function removeObjectOpFor(
+  adapter: SceneObjectAdapter, item: SceneObjectBase, sceneOrderIndex: number,
+): RemoveObjectOp {
+  return {
+    op: 'removeObject',
+    kind: adapter.kind,
+    item: adapter.cloneItem(item) as RemoveObjectOp['item'],
+    ...(sceneOrderIndex >= 0 ? { sceneOrderIndex } : {}),
+  };
 }
 
 /** Collect the set of group IDs whose subtree contains at least one
@@ -1057,17 +1062,55 @@ export function buildRemoveObjectOps(
   state: CompositionState,
   ids: readonly string[],
 ): CompUndoEntry {
-  // Capture each sceneOrderIndex against the state *after* prior ops in
-  // this entry have applied, so that reverting in reverse order splices
-  // each id back into the matching live sceneOrder.
+  // Each op's sceneOrderIndex is where its id stands once the ops before
+  // it in this entry have applied, so that reverting newest-first splices
+  // each id back into the order it left. A removal takes out its own id
+  // and nothing else, so that index is the id's place in the ORIGINAL
+  // order less the removed entries standing before it — counted here
+  // against the state as given, rather than found by applying each op to
+  // a running copy of the scene, which cost a whole scene apply per id
+  // (870 ids took seconds: DrawBots report a3b0ea92).
+  const items = SCENE_ADAPTERS.map((adapter) => {
+    const byId = new Map<string, SceneObjectBase>();
+    for (const x of adapter.getArray(state)) if (!byId.has(x.id)) byId.set(x.id, x);
+    return byId;
+  });
+  const order = state.sceneOrder;
+  const at = new Map<string, number[]>();
+  for (let i = 0; i < order.length; i++) {
+    const seen = at.get(order[i]);
+    if (seen) seen.push(i); else at.set(order[i], [i]);
+  }
+  // The removed positions of the original order, as a Fenwick tree, so
+  // "how many removed stand before i" is a log-time count however many
+  // ids the entry removes.
+  const removed = new Int32Array(order.length + 1);
+  const markRemoved = (i: number) => {
+    for (let j = i + 1; j <= order.length; j += j & -j) removed[j]++;
+  };
+  const removedBefore = (i: number) => {
+    let n = 0;
+    for (let j = i; j > 0; j -= j & -j) n += removed[j];
+    return n;
+  };
+
   const entry: CompUndoEntry = [];
-  let cur = state;
   for (const id of ids) {
-    const op = buildRemoveObjectOp(cur, id);
-    if (op) {
-      entry.push(op);
-      cur = applyCompOps(cur, [op]);
+    // The first kind holding the id, as `buildRemoveObjectOp` finds it; the
+    // op takes it out of that kind only, so an id named again finds the
+    // next kind holding it, or nothing.
+    const k = items.findIndex((byId) => byId.has(id));
+    if (k < 0) continue;
+    const item = items[k].get(id)!;
+    items[k].delete(id);
+    const places = at.get(id);
+    let sceneOrderIndex = -1;
+    if (places) {
+      sceneOrderIndex = places[0] - removedBefore(places[0]);
+      for (const p of places) markRemoved(p);
+      at.delete(id);
     }
+    entry.push(removeObjectOpFor(SCENE_ADAPTERS[k], item, sceneOrderIndex));
   }
   return withGroupPruning(state, entry);
 }
@@ -2629,43 +2672,65 @@ export function revertCompOps(state: CompositionState, entry: CompUndoEntry): Co
  * than all at once.
  *
  * Ops the bridge does not translate are content — colour, text, cells,
- * placement — and still run the legacy way over the arrays, after which
- * the graph is rebuilt from them. The view is materialised lazily so a
- * run of pose ops (a drag commits one per selected node) costs one
- * render of the arrays rather than one each.
+ * placement, removal — and still run the legacy way over the arrays,
+ * after which the graph reads them back in. Both sides are caught up
+ * lazily: the view is materialised only before a content op that follows
+ * a pose op, so a run of pose ops (a drag commits one per selected node)
+ * costs one render of the arrays rather than one each; and the graph is
+ * caught up only before a pose op that follows content, and at the end,
+ * so a run of content ops costs one read-back rather than one each. That
+ * second half is the one that matters for size: a removal changes the
+ * scene's shape, and a changed shape is a whole rebuild from the arrays,
+ * so an entry of K removals (a Clear, a delete of many, a run's undo) was
+ * K rebuilds of the scene where it is now one. Nothing in a content op
+ * reads the graph — `travelsAsContent` decides which ops are content
+ * without one — so the graph can fall behind across the run.
  */
 function runOnGraph(
   state: CompositionState, entry: CompUndoEntry, forward: boolean,
 ): CompositionState {
   let graph = state.graph!;
   let result = state;
+  // The arrays are behind the graph (a pose op ran since they were last
+  // rendered), or the graph is behind the arrays (a content op ran since
+  // it last read them). Never both: each catches up before the other side
+  // moves.
   let viewStale = false;
+  let graphStale = false;
 
   const materialize = () => {
     if (!viewStale) return;
     result = { ...result, ...toLegacyView(graph) };
     viewStale = false;
   };
+  // Reading the arrays back in is a re-read of the leaves the content ops
+  // wrote, not a rebuild: the arrays cannot spell a group's free turn, so
+  // rebuilding from them would flatten every twisted group in the scene for
+  // an op that touched one leaf. (A changed shape is the exception, and
+  // `regraphChangedLeaves` rebuilds then.)
+  const catchUpGraph = () => {
+    if (!graphStale) return;
+    graph = regraphChangedLeaves(graph, result);
+    graphStale = false;
+  };
 
   const order = forward ? entry : [...entry].reverse();
   for (const op of order) {
+    if (travelsAsContent(op, forward)) {
+      // A content op reads the arrays, so they have to be current first.
+      materialize();
+      result = forward ? applyOpInner(result, op) : revertOpInner(result, op);
+      graphStale = true;
+      continue;
+    }
+    catchUpGraph();
     const ops = forward
       ? legacyOpToSceneOps(graph, op)
       : invertOnGraph(graph, op);
-    if (ops) {
-      graph = applySceneOps(graph, ops);
-      viewStale = true;
-      continue;
-    }
-    // A content op reads the arrays, so they have to be current first.
-    // Reading the result back in is a re-read of the leaves it wrote, not
-    // a rebuild: the arrays cannot spell a group's free turn, so rebuilding
-    // from them would flatten every twisted group in the scene for an op
-    // that touched one leaf.
-    materialize();
-    result = forward ? applyOpInner(result, op) : revertOpInner(result, op);
-    graph = regraphChangedLeaves(graph, result);
+    if (ops) graph = applySceneOps(graph, ops);
+    viewStale = true;
   }
+  catchUpGraph();
   materialize();
   return { ...result, graph };
 }
