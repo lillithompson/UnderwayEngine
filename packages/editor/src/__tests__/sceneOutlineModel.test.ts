@@ -125,6 +125,37 @@ describe('buildOutlineObjects', () => {
     const objects = buildOutlineObjects(state);
     expect(objects.get('fig1')).toMatchObject({ kind: 'figure', name: 'Star' });
   });
+
+  test("an svg row wears its path's glyph: a polygon closed, a polyline open, a run's long trails included", () => {
+    // DrawBots report 6d8c6bad: a run's trails are open lines of thousands
+    // of segments, alone or merged into one node at Stop, and every build
+    // asks each whether it closes (engine isClosedPath, a walk of the line).
+    const zigzag = (n: number, y: number) => Array.from({ length: n }, (_, i) => ({
+      kind: 'line', start: [i, y + (i % 2)], end: [i + 1, y + ((i + 1) % 2)],
+    }));
+    const square = (x: number, s: number) => [
+      { kind: 'line', start: [x, x], end: [x + s, x] },
+      { kind: 'line', start: [x + s, x], end: [x + s, x + s] },
+      { kind: 'line', start: [x + s, x + s], end: [x, x + s] },
+      { kind: 'line', start: [x, x + s], end: [x, x] },
+    ];
+    const node = (id: string, segments: unknown[]) => ({ id, segments, color: INK, cellX: 0, cellY: 0, cellWidth: 1, cellHeight: 1 });
+    const state = {
+      ...makeBlankComposition('ct'),
+      svgObjects: [
+        node('svg_trail', zigzag(12_000, 0)),
+        node('svg_merged', Array.from({ length: 40 }, (_, k) => zigzag(300, k * 10)).flat()),
+        node('svg_square', square(0, 4)),
+        node('svg_holed', [...square(0, 10), ...square(4, 2)]),
+      ] as never[],
+      sceneOrder: ['svg_trail', 'svg_merged', 'svg_square', 'svg_holed'],
+    };
+    const objects = buildOutlineObjects(state);
+    expect(objects.get('svg_trail')?.icon).toBe('vector-polyline');
+    expect(objects.get('svg_merged')?.icon).toBe('vector-polyline');
+    expect(objects.get('svg_square')?.icon).toBe('vector-polygon');
+    expect(objects.get('svg_holed')?.icon).toBe('vector-polygon');
+  });
 });
 
 describe('paint islands in the outline', () => {

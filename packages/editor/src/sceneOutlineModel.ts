@@ -119,6 +119,9 @@ export function buildOutlineObjects(
     });
   };
   for (const f of state.figures) add('figure', f);
+  // A row's glyph asks every line, every build, whether it closes: a walk
+  // of the line (isClosedPath), a DrawBots run's trail of thousands of
+  // segments among them, and nothing kept between builds.
   for (const s of state.svgObjects) {
     add('svg', s, isClosedPath(s.segments) ? 'vector-polygon' : 'vector-polyline');
   }

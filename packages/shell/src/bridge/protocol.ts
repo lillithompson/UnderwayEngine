@@ -158,6 +158,20 @@ export interface AppStateMessage {
   };
 }
 
+/**
+ * iOS is short of memory: React Native's AppState `memoryWarning`, the
+ * app's `didReceiveMemoryWarning`, passed on as it comes (DrawBots report
+ * 02c92cea). The page is the one that can let go of what it can make
+ * again — cached image bytes, offscreen canvases — and the WebContent
+ * process is the one jetsam takes, which reads on screen as a blank page.
+ * No payload. A page that does not listen hears nothing: the bridge hands
+ * it on as a window event (`webBridge.MEMORY_WARNING_EVENT`) beside the
+ * app-state one, and every native-message listener filters by type.
+ */
+export interface MemoryWarningMessage {
+  type: 'MEMORY_WARNING';
+}
+
 export interface CameraRollResultMessage {
   type: 'CAMERA_ROLL_RESULT';
   payload: {
@@ -200,6 +214,7 @@ export type NativeToWebMessage =
   | BinaryFileImportFailedMessage
   | SafeAreaInsetsMessage
   | AppStateMessage
+  | MemoryWarningMessage
   | CameraRollResultMessage
   | ShareResultMessage
   | ResumeHealthPingMessage

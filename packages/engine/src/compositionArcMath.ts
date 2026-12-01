@@ -541,9 +541,97 @@ export function chainSegments(segments: readonly PathSegment[]): PathSegment[] |
   return usedCount === n ? chain : null;
 }
 
+/** Two ends that meet, to the bag walk's tolerance (1e-6 a coordinate). */
+function endsMeet(a: readonly [number, number], b: readonly [number, number]): boolean {
+  return Math.abs(a[0] - b[0]) <= 1e-6 && Math.abs(a[1] - b[1]) <= 1e-6;
+}
+
+/**
+ * The greedy walk every reading of a bag of segments makes — the chains and
+ * loops of {@link chainSegmentBag}, and {@link isClosedPath}'s question
+ * whether they all close. The chain it is building takes, at each step, the
+ * FIRST segment in the bag's order not yet in a chain that meets one of its
+ * two ends, met in order of preference by its start at the chain's tail
+ * (pushed on as it is), its end at the tail (pushed on reversed), its end at
+ * the head (put in front as it is) or its start at the head (put in front
+ * reversed). A chain whose head meets its tail is closed and done,
+ * before it can take a disjoint loop that happens to touch its seam vertex;
+ * one nothing more meets is done open. The next chain starts at the first
+ * segment left.
+ *
+ * `chainDone` hears each chain as it is done — closed or not, and its
+ * segments in order when `keep` (copies, a segment taken backwards
+ * reversed), else null and nothing built — and the walk stops when it
+ * answers false.
+ *
+ * A segment taken is skipped without being looked at again (`next`, each
+ * index leading to the first one at or after it still in the bag), so a
+ * chain stored in order costs one look a segment, and the rest of the bag
+ * is looked through only where a chain's next segment is not the first one
+ * left: a bag out of order, or the end of a chain. Which segment a step
+ * takes is unchanged by the skip: the scan meets the segments still in the
+ * bag in the order a scan of the whole bag met them, and looked past the
+ * ones taken (DrawBots report 6d8c6bad: that looking past was a walk of
+ * the chain so far at every step, n²/2 for an open line of n).
+ */
+function walkSegmentBag(
+  segments: readonly PathSegment[],
+  keep: boolean,
+  chainDone: (closed: boolean, chain: PathSegment[] | null) => boolean,
+): void {
+  const n = segments.length;
+  const next = new Int32Array(n + 1);
+  for (let i = 0; i <= n; i++) next[i] = i;
+  const firstLeft = (from: number): number => {
+    let i = from;
+    while (next[i] !== i) {
+      next[i] = next[next[i]];
+      i = next[i];
+    }
+    return i;
+  };
+  for (let s = firstLeft(0); s < n; s = firstLeft(s + 1)) {
+    const first = segments[s];
+    const chain: PathSegment[] | null = keep ? [{ ...first } as PathSegment] : null;
+    let head = first.start;
+    let tail = first.end;
+    let count = 1;
+    next[s] = s + 1;
+    for (;;) {
+      if (count > 1 && endsMeet(head, tail)) break;
+      let i = firstLeft(0);
+      for (; i < n; i = firstLeft(i + 1)) {
+        const seg = segments[i];
+        if (endsMeet(tail, seg.start)) {
+          tail = seg.end;
+          chain?.push({ ...seg } as PathSegment);
+        } else if (endsMeet(tail, seg.end)) {
+          tail = seg.start;
+          chain?.push(reverseSegment(seg));
+        } else if (endsMeet(head, seg.end)) {
+          head = seg.start;
+          chain?.unshift({ ...seg } as PathSegment);
+        } else if (endsMeet(head, seg.start)) {
+          head = seg.end;
+          chain?.unshift(reverseSegment(seg));
+        } else {
+          continue;
+        }
+        next[i] = i + 1;
+        count++;
+        break;
+      }
+      if (i >= n) break;
+    }
+    if (!chainDone(count > 1 && endsMeet(head, tail), chain)) return;
+  }
+}
+
 /**
  * Chain an unordered bag of segments (greedy, with reversal), separating what
- * CLOSES from what does not: the closed loops, and the open chains left over.
+ * CLOSES from what does not: the closed loops, and the open chains left over
+ * ({@link walkSegmentBag}). `stopAtOpen` ends the walk at the first open
+ * chain, for a caller whose answer is already settled by one.
  *
  * One walk, two questions. `chainSegmentsLoops` asks whether the WHOLE bag
  * closes (a union result is its outer boundary plus its holes, and all of it
@@ -552,57 +640,28 @@ export function chainSegments(segments: readonly PathSegment[]): PathSegment[] |
  * could be merged: flatten a closed shape together with a line beside it and
  * the bag holds a perfectly good loop with a stray chain next to it.
  */
-function chainSegmentBag(segments: readonly PathSegment[]): {
+function chainSegmentBag(segments: readonly PathSegment[], stopAtOpen = false): {
   loops: PathSegment[][]; open: PathSegment[][];
 } {
-  const n = segments.length;
   const loops: PathSegment[][] = [];
   const open: PathSegment[][] = [];
-  if (n === 0) return { loops, open };
-  const eq = (a: readonly [number, number], b: readonly [number, number]) =>
-    Math.abs(a[0] - b[0]) <= 1e-6 && Math.abs(a[1] - b[1]) <= 1e-6;
-  const used = new Array<boolean>(n).fill(false);
-
-  for (let s = 0; s < n; s++) {
-    if (used[s]) continue;
-    const loop: PathSegment[] = [{ ...segments[s] } as PathSegment];
-    used[s] = true;
-    let progressed = true;
-    while (progressed) {
-      const head = loop[0].start;
-      const tail = loop[loop.length - 1].end;
-      // Loop closed: stop before greedily absorbing a disjoint loop that
-      // happens to touch this one's seam vertex.
-      if (loop.length > 1 && eq(head, tail)) break;
-      progressed = false;
-      for (let i = 0; i < n; i++) {
-        if (used[i]) continue;
-        const seg = segments[i];
-        if (eq(tail, seg.start)) loop.push({ ...seg } as PathSegment);
-        else if (eq(tail, seg.end)) loop.push(reverseSegment(seg));
-        else if (eq(head, seg.end)) loop.unshift({ ...seg } as PathSegment);
-        else if (eq(head, seg.start)) loop.unshift(reverseSegment(seg));
-        else continue;
-        used[i] = true;
-        progressed = true;
-        break;
-      }
-    }
-    if (loop.length > 1 && eq(loop[0].start, loop[loop.length - 1].end)) loops.push(loop);
-    else open.push(loop);
-  }
+  walkSegmentBag(segments, true, (closed, chain) => {
+    (closed ? loops : open).push(chain!);
+    return closed || !stopAtOpen;
+  });
   return { loops, open };
 }
 
 /**
  * Chain an unordered bag of segments into one or more closed loops (greedy,
- * with reversal). Returns null if any chain stays open. Used to count and
- * separate the loops in a union result (outer boundary + holes), and to ask
- * whether a path is closed at all ({@link isClosedPath}).
+ * with reversal). Returns null if any chain stays open — the walk stops at
+ * the first. Used to count and separate the loops in a union result (outer
+ * boundary + holes); {@link isClosedPath} asks the same of a bag without
+ * building the loops.
  */
 export function chainSegmentsLoops(segments: readonly PathSegment[]): PathSegment[][] | null {
   if (segments.length === 0) return null;
-  const { loops, open } = chainSegmentBag(segments);
+  const { loops, open } = chainSegmentBag(segments, true);
   if (open.length > 0) return null;
   return loops.length > 0 ? loops : null;
 }
@@ -637,6 +696,12 @@ export function segmentChains(segments: readonly PathSegment[]): PathSegment[][]
  * Returns true when the segments form a single closed loop.  Handles both
  * sequentially-ordered paths (end-to-start) and unordered segment bags
  * produced by join (greedy chaining with reversal).  Tolerance: 1e-6.
+ *
+ * The cost is a walk of the path for anything stored in order, open or
+ * closed: the scene outline asks this of every line's row, and an open line
+ * can be thousands of segments long (a freehand stroke, a DrawBots run's
+ * trail). A bag is walked chain by chain ({@link walkSegmentBag}), the
+ * answer no at its first open chain, and no chain is built for it.
  */
 export function isClosedPath(segments: readonly PathSegment[]): boolean {
   const n = segments.length;
@@ -655,10 +720,13 @@ export function isClosedPath(segments: readonly PathSegment[]): boolean {
   }
   if (sequential) return true;
 
-  // Slow path: assemble the unordered bag into one or more closed loops
-  // (join output is a single chain; a geometric union result is multi-loop —
-  // outer boundary plus holes — and is still "closed").
-  return chainSegmentsLoops(segments) !== null;
+  // Slow path: walk the unordered bag into one or more closed loops (join
+  // output is a single chain; a geometric union result is multi-loop — outer
+  // boundary plus holes — and is still "closed"). The answer
+  // `chainSegmentsLoops(segments) !== null` gives, its loops not built.
+  let closed = true;
+  walkSegmentBag(segments, false, (chainClosed) => (closed = chainClosed));
+  return closed;
 }
 
 /**

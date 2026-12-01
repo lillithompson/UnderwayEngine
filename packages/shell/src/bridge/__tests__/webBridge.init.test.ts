@@ -82,6 +82,26 @@ test('an app-state change is re-broadcast for anything listening', async () => {
   deliver({ type: 'APP_STATE', payload: { state: 'active' } } as NativeToWebMessage);
   const dispatched = (globalThis as unknown as W).window!.__dispatched as unknown[];
   expect(dispatched).toHaveLength(1);
+  const event = dispatched[0] as CustomEvent;
+  expect(event.type).toBe('facet:appstate');
+  expect(event.detail).toEqual({ state: 'active' });
+});
+
+// iOS's memory warning (DrawBots report 02c92cea): native passes it on as
+// MEMORY_WARNING, and the bridge re-broadcasts it the way it does the app
+// state, so a page that keeps nothing need not listen and hears nothing.
+test('a memory warning is re-broadcast as its own window event, beside the app state', async () => {
+  const deliver = await importFresh();
+  const { APP_STATE_EVENT, MEMORY_WARNING_EVENT } = await import('../webBridge');
+  expect([APP_STATE_EVENT, MEMORY_WARNING_EVENT]).toEqual(['facet:appstate', 'facet:memorywarning']);
+  deliver({ type: 'MEMORY_WARNING' } as NativeToWebMessage);
+  deliver({ type: 'APP_STATE', payload: { state: 'background' } } as NativeToWebMessage);
+  const dispatched = (globalThis as unknown as W).window!.__dispatched as CustomEvent[];
+  expect(dispatched.map((e) => e.type)).toEqual([MEMORY_WARNING_EVENT, APP_STATE_EVENT]);
+  expect(dispatched[0].detail).toBeNull();
+  // …and is nothing else: no pong, nothing posted to native.
+  rafs.forEach((cb) => cb());
+  expect(posted).toEqual([]);
 });
 
 test('initializing twice does not double-register — onNativeMessage chains', async () => {

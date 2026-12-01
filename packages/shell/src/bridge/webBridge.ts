@@ -602,6 +602,15 @@ if (isInWebView() && DIAGNOSTICS) installPerfCounterHandle();
 
 let bridgeInitialized = false;
 
+/** The window event an APP_STATE message is re-broadcast as, its detail
+ *  the message's payload (`{ state: 'active' | 'background' }`). */
+export const APP_STATE_EVENT = 'facet:appstate';
+
+/** The window event a MEMORY_WARNING message is re-broadcast as (no
+ *  detail): iOS is short of memory, and the page may let go of what it
+ *  can make again (DrawBots report 02c92cea). */
+export const MEMORY_WARNING_EVENT = 'facet:memorywarning';
+
 /**
  * Initialize the bridge: register native-message handlers, install the global
  * error/recovery handlers, and arm a fallback splash-dismiss timer. The app's
@@ -641,7 +650,16 @@ export function initBridge(): void {
       // module. Native AppState is more reliable than visibilitychange
       // inside WKWebView for the figure-editor WebGL recovery path.
       try {
-        window.dispatchEvent(new CustomEvent('facet:appstate', { detail: msg.payload }));
+        window.dispatchEvent(new CustomEvent(APP_STATE_EVENT, { detail: msg.payload }));
+      } catch {
+        // CustomEvent unavailable in some old envs — ignore.
+      }
+    } else if (msg.type === 'MEMORY_WARNING') {
+      // The same way, for the same reason: what a page can let go of is
+      // its own business, and a page that keeps nothing simply does not
+      // listen (DrawBots report 02c92cea).
+      try {
+        window.dispatchEvent(new CustomEvent(MEMORY_WARNING_EVENT));
       } catch {
         // CustomEvent unavailable in some old envs — ignore.
       }
