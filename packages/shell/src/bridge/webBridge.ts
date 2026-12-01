@@ -7,6 +7,7 @@
  * This file is imported by the web app code (engine/components/app).
  */
 
+import { toBase64 } from '@/engine/pngcodec';
 import type { NativeToWebMessage } from './protocol';
 import { DIAGNOSTICS } from '../profiling';
 
@@ -242,12 +243,13 @@ export function shareBinaryFile(
 ): Promise<{ success: boolean; error?: string }> {
   if (isInWebView()) {
     const promise = awaitShareResult();
-    let binary = '';
-    for (let i = 0; i < data.length; i++) binary += String.fromCharCode(data[i]);
-    const b64 = btoa(binary);
+    // The engine's encoder: one array of the final length, one string.
+    // Building a binary string a byte at a time for btoa held hundreds of
+    // megabytes for a 16 MB export (all pages zipped), at the moment the
+    // WebView's memory is tightest.
     postToNative({
       type: 'SHARE_FILE',
-      payload: { data: b64, filename, mimeType, uti },
+      payload: { data: toBase64(data), filename, mimeType, uti },
     });
     return promise;
   }
