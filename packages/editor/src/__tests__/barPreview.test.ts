@@ -13,20 +13,18 @@
 // shell that hands none (Sol, CozyJournal) previews through `setSession`
 // exactly as before.
 //
-// There is no renderer here, so the hooks run on a React of two functions:
-// every handler a bar hands back closes over that one run's refs, which is
-// all a drag needs. The host is three logging writers over one ref, as the
-// shells' are.
+// There is no renderer here, so the hooks run on the engine's one hook
+// runner (editor-ui's hookRunner.test-utils): a slider's handlers are what
+// one render of its bar hands back, closing over that render's refs, which
+// is all a drag needs. The host is three logging writers over one ref, as
+// the shells' are.
 
-jest.mock('react', () => ({
-  __esModule: true,
-  useCallback: (fn: unknown) => fn,
-  useRef: (current: unknown) => ({ current }),
-}));
+jest.mock('react', () => jest.requireActual('@/editor-ui/__tests__/hookRunner.test-utils').fakeReact());
 
 import type {
   BorderModel, FramingModel, ShadowModel, TextStyleModel, TintModel,
 } from '@/editor-ui/adapter';
+import { runHook } from '@/editor-ui/__tests__/hookRunner.test-utils';
 import { DEFAULT_TINT_MODEL } from '@/editor-ui/logic/tint';
 import { findItem } from '@/engine/compositionOps';
 import type { CompositionState, RGBColor } from '@/engine/types';
@@ -97,6 +95,9 @@ const effectBars = (p: Props) => useEffectBars({
   setFadeColorPickerOpen: jest.fn(), setFadeTarget: jest.fn(),
 });
 const imageEdits = (p: Props) => useImageEdits(p);
+
+/** One render of a bar hook over the host: what it hands back. */
+const render = <R>(bar: (p: Props) => R, p: Props): R => runHook(bar, p).result();
 const fontCommit = (p: Props) => useDefaultFontCommit({
   ...p, updateSettings: jest.fn(async () => undefined), fontTouchedRef: { current: false },
   setDefaultFontId: jest.fn(), textStyleBaseRef: { current: null },
@@ -122,47 +123,47 @@ interface Slider {
 
 const SLIDERS: Slider[] = [
   { name: 'Stroke Width (useStrokeBar.onStroke)', start: rectSession, run: (p) => {
-    const { onStroke } = strokeBar(p);
+    const { onStroke } = render(strokeBar, p);
     return (i, c) => onStroke(stroke(0.2 + 0.1 * i), c);
   } },
   { name: 'Stroke Dash (useStrokeBar.onStroke)', start: rectSession, run: (p) => {
-    const { onStroke } = strokeBar(p);
+    const { onStroke } = render(strokeBar, p);
     return (i, c) => onStroke(stroke(0.5, 1 + i), c);
   } },
   { name: 'Stroke Radius (useStrokeBar.onStrokeRadius)', start: rectSession, run: (p) => {
-    const { onStrokeRadius } = strokeBar(p);
+    const { onStrokeRadius } = render(strokeBar, p);
     return (i, c) => onStrokeRadius(0.25 * (i + 1), c);
   } },
   { name: 'Fill opacity (useFillBar.onSvgFill)', start: rectSession, run: (p) => {
-    const { onSvgFill } = fillBar(p);
+    const { onSvgFill } = render(fillBar, p);
     return (i, c) => onSvgFill(fill(0.1 * (i + 1)), c);
   } },
   { name: 'Shadow blur (useEffectBars.onShadow)', start: rectSession, run: (p) => {
-    const { onShadow } = effectBars(p);
+    const { onShadow } = render(effectBars, p);
     return (i, c) => onShadow(shadow(0.2 * (i + 1)), c);
   } },
   { name: 'Border width (useEffectBars.onBorder)', start: rectSession, run: (p) => {
-    const { onBorder } = effectBars(p);
+    const { onBorder } = render(effectBars, p);
     return (i, c) => onBorder(stroke(0.2 + 0.1 * i), c);
   } },
   { name: 'Shadow hue row (useEffectBars.onShadowColor)', start: rectSession, run: (p) => {
-    const { onShadowColor } = effectBars(p);
+    const { onShadowColor } = render(effectBars, p);
     return (i, c) => onShadowColor({ r: 20 * (i + 1), g: 0, b: 0 }, c);
   } },
   { name: 'Corner radius (useImageEdits.onCornerRadius)', start: imageSession, run: (p) => {
-    const { onCornerRadius } = imageEdits(p);
+    const { onCornerRadius } = render(imageEdits, p);
     return (i, c) => onCornerRadius(0.25 * (i + 1), c);
   } },
   { name: 'Crop Zoom (useImageEdits.onFraming)', start: imageSession, run: (p) => {
-    const { onFraming } = imageEdits(p);
+    const { onFraming } = render(imageEdits, p);
     return (i, c) => onFraming(framing(1.1 + 0.1 * i), c);
   } },
   { name: 'Crop pinch (useImageEdits.onCropZoom)', start: imageSession, run: (p, id) => {
-    const { onCropZoom } = imageEdits(p);
+    const { onCropZoom } = render(imageEdits, p);
     return (i, c) => onCropZoom(id, 1.1 + 0.1 * i, c);
   } },
   { name: 'Text Size (useDefaultFontCommit.onTextStyle)', start: textSession, run: (p, id) => {
-    const { onTextStyle } = fontCommit(p);
+    const { onTextStyle } = render(fontCommit, p);
     const text = findItem(p.sessionRef.current!.state, id);
     if (text?.kind !== 'text') throw new Error('no text');
     const opened: TextStyleModel = textStyleToModel(text.item.style);

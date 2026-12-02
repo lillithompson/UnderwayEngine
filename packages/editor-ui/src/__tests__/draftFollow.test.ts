@@ -1,9 +1,13 @@
+jest.mock('react', () => jest.requireActual('./hookRunner.test-utils').fakeReact());
+
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
+import { useState } from 'react';
 import type { BorderModel, OpacityModel, TintModel } from '../adapter';
 import { followDraft, followedSig } from '../logic/draftFollow';
 import { DEFAULT_TINT_MODEL } from '../logic/tint';
 import { useFollowDraft } from '../components/useFollowDraft';
+import { runHook } from './hookRunner.test-utils';
 
 // A drafted page follows its object (DrawBots report bb01ecb3): drag an
 // object's Opacity slider to 38%, let go, Undo — the object went back to
@@ -12,26 +16,10 @@ import { useFollowDraft } from '../components/useFollowDraft';
 // drafted page had the same shape (the effects, Border, Stroke, the
 // pattern's line, Text, Fill).
 //
-// The hook runs on a React of its two hooks, slots in call order; a
-// "render" is one call, and the effect runs at the end of it (it is the
-// hook's last) when its key changed. A follow sets the draft, and React
-// renders again for that: so does `page` below.
-
-let mockHooks: { slots: unknown[]; at: number } = { slots: [], at: 0 };
-jest.mock('react', () => ({
-  __esModule: true,
-  useRef: (init: unknown) => {
-    const i = mockHooks.at++;
-    if (!(i in mockHooks.slots)) mockHooks.slots[i] = { current: init };
-    return mockHooks.slots[i];
-  },
-  useEffect: (body: () => void, deps: unknown[]) => {
-    const i = mockHooks.at++;
-    const was = mockHooks.slots[i] as unknown[] | undefined;
-    mockHooks.slots[i] = deps;
-    if (!was || was.some((d, k) => !Object.is(d, deps[k]))) body();
-  },
-}));
+// The hook runs on the engine's one hook runner (hookRunner.test-utils),
+// inside a page that holds its draft in a state as the panel does: a
+// follow sets that state, and the runner renders again for it before the
+// page is read.
 
 const INK = { r: 40, g: 40, b: 40 };
 const RED = { r: 200, g: 0, b: 0 };
@@ -111,28 +99,33 @@ describe('useFollowDraft: a page follows a change made elsewhere, and never its 
    *  render of the hook over the object as it stands, and how many follows
    *  moved the draft. */
   function page(seed: OpacityModel) {
-    mockHooks = { slots: [], at: 0 };
-    let draft: OpacityModel | null = seed;
     let follows = 0;
     const held = { current: false };
-    const setDraft = (update: (d: OpacityModel | null) => OpacityModel | null) => {
-      const next = update(draft);
-      if (next !== draft) follows += 1;
-      draft = next;
-    };
-    const once = (object: OpacityModel | undefined, open: boolean) => {
-      mockHooks.at = 0;
+    /** The page's own write to its draft (its apply's setter). */
+    let write: (value: OpacityModel) => void = () => { throw new Error('the page is not open yet'); };
+    type Props = { object: OpacityModel | undefined; open: boolean };
+    let run: ReturnType<typeof runHook<Props, OpacityModel | null>> | null = null;
+    const hook = ({ object, open }: Props) => {
+      const [draft, setDraftState] = useState<OpacityModel | null>(seed);
+      write = setDraftState;
+      // A follow is an update that moves the draft.
+      const setDraft = (update: (d: OpacityModel | null) => OpacityModel | null) =>
+        setDraftState((d) => {
+          const next = update(d);
+          if (next !== d) follows += 1;
+          return next;
+        });
       useFollowDraft(open, object, KEEP_OPACITY, draft, setDraft, held);
+      return draft;
     };
     return {
       held,
-      write: (value: OpacityModel) => { draft = value; },
+      write: (value: OpacityModel) => write(value),
       render: (object: OpacityModel | undefined, open = true) => {
-        const before = draft;
-        once(object, open);
-        if (draft !== before) once(object, open);
+        if (run === null) run = runHook(hook, { object, open });
+        else run.rerender({ object, open });
       },
-      draft: () => draft,
+      draft: () => run!.result(),
       follows: () => follows,
     };
   }
