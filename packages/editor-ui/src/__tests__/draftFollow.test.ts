@@ -70,6 +70,17 @@ describe('followDraft', () => {
     expect(next?.selectedStop).toBe(1);
   });
 
+  it('is the SAME draft for an object rebuilt with its keys in another order (report d5b79a99)', () => {
+    // The Fill page's stops, read back with each stop's keys reversed:
+    // JSON.stringify called that a change and moved the draft.
+    const tint: TintModel = { ...DEFAULT_TINT_MODEL, selectedStop: 1 };
+    const reordered: TintModel = {
+      ...DEFAULT_TINT_MODEL,
+      stops: DEFAULT_TINT_MODEL.stops.map((s) => Object.fromEntries(Object.entries(s).reverse()) as typeof s),
+    };
+    expect(followDraft(tint, reordered, ['solid', 'selectedStop'])).toBe(tint);
+  });
+
   it('drops a field the object no longer has, and takes one it gained', () => {
     type M = { size: number; tint?: number };
     expect(followDraft<M>({ size: 1, tint: 0.5 }, { size: 1 }, [])).toEqual({ size: 1 });

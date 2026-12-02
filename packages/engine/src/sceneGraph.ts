@@ -29,6 +29,7 @@ import { arcBoundingBox } from './compositionArcHitTest';
 import { flattenArcs } from './compositionArcMath';
 import type { Bbox } from './transform2d';
 import { bboxToCells } from './transform2d';
+import { samePlainData } from './samePlainData';
 import { contentBoxCells } from './textLayout';
 import type {
   CompItemKind, CompositionFigure, CompositionState, GroupNode, ImageObject,
@@ -747,7 +748,7 @@ function contentOnlyNode(
   // the brush's own preview showed the run it had coloured, and the drop
   // repainted the entire outline in it.) A change here means read the leaf
   // in again, which is what builds the mirror.
-  if (!sameValue(view.subpaths, incoming.subpaths)) return null;
+  if (!samePlainData(view.subpaths, incoming.subpaths)) return null;
 
   for (const base of [view, node.content as unknown as Record<string, unknown> | undefined]) {
     if (!base) continue;
@@ -770,40 +771,18 @@ function contentOnlyNode(
       content: (base === view ? leaf : content) as unknown as LegacyLeaf,
       ...leafFieldsOf(content as { name?: string; locked?: boolean }),
     };
-    if (sameRender(renderLegacyLeaf(graph, next, world), leaf)) return next;
+    // `sameFields`, but a value-equal object or array counts as the same
+    // field (`samePlainData`). Only this probe wants that. The renderer
+    // hands the content's own geometry array or style object back wherever
+    // the render lands on it, so that an untouched leaf keeps its identity
+    // — and the content the probe hands it is deliberately NOT the object
+    // the view rendered from, so an unmoved field comes back as an equal
+    // copy rather than the same one. Identity there answers "did the
+    // renderer have this object", which is not the question; whether the
+    // leaf MOVED is.
+    if (samePlainData(renderLegacyLeaf(graph, next, world), leaf)) return next;
   }
   return null;
-}
-
-/**
- * `sameFields`, but a value-equal object or array counts as the same
- * field.
- *
- * Only the probe above wants this. The renderer hands the content's own
- * geometry array or style object back wherever the render lands on it,
- * so that an untouched leaf keeps its identity — and the content the
- * probe hands it is deliberately NOT the object the view rendered from,
- * so an unmoved field comes back as an equal copy rather than the same
- * one. Identity there answers "did the renderer have this object", which
- * is not the question; whether the leaf MOVED is.
- */
-function sameRender(a: object, b: object): boolean {
-  const ra = a as Record<string, unknown>, rb = b as Record<string, unknown>;
-  for (const k of new Set([...Object.keys(ra), ...Object.keys(rb)])) {
-    if (!sameValue(ra[k], rb[k])) return false;
-  }
-  return true;
-}
-
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a), kb = Object.keys(b);
-  if (ka.length !== kb.length) return false;
-  return ka.every((k) => sameValue(
-    (a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k],
-  ));
 }
 
 /**

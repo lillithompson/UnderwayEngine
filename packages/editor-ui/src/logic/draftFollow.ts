@@ -22,6 +22,8 @@
 //
 // Pure, so it is tested in node (the opacityEdit.ts / tint.ts pattern).
 
+import { samePlainData } from '@/engine/samePlainData';
+
 /** The value the page follows: the model, less the fields the page keeps.
  *  Shallow — a kept name is a top-level field of the model. */
 function followed<T extends object>(model: T, keep: readonly (keyof T)[]): Partial<T> {
@@ -31,19 +33,16 @@ function followed<T extends object>(model: T, keep: readonly (keyof T)[]): Parti
 }
 
 /** A signature of what the page follows — the key of its effect, which
- *  must change when (and only when) the object's followed value does. The
- *  model is rebuilt every render, so its identity says nothing. Empty for
- *  no model. */
+ *  must change when the object's followed value does. The model is rebuilt
+ *  every render, so its identity says nothing. Empty for no model. A model
+ *  rebuilt with its keys in another order changes it too, with nothing
+ *  moved: the follow it runs then compares by value (`samePlainData`) and
+ *  hands the same draft back, which renders nothing. */
 export function followedSig<T extends object>(
   model: T | null | undefined, keep: readonly (keyof T)[],
 ): string {
   return model ? JSON.stringify(followed(model, keep)) : '';
 }
-
-const same = (a: unknown, b: unknown): boolean =>
-  Object.is(a, b)
-  || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null
-    && JSON.stringify(a) === JSON.stringify(b));
 
 /**
  * The page's draft after its object changed: the object's value in every
@@ -63,7 +62,7 @@ export function followDraft<T extends object>(
   let moved = false;
   const keys = new Set([...Object.keys(draft), ...Object.keys(model)] as (keyof T)[]);
   for (const k of keys) {
-    if (keep.includes(k) || same(draft[k], model[k])) continue;
+    if (keep.includes(k) || samePlainData(draft[k], model[k])) continue;
     moved = true;
     if (k in model) next[k] = model[k];
     else delete next[k];
