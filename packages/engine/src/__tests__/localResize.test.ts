@@ -31,11 +31,8 @@ import { GEOMETRY_ADAPTERS } from '../sceneNodeGeometry';
 import { CellBbox, localBoxForDrawnResize, rescaleLeafLocal } from '../sceneLocalResize';
 import { bboxFromCells, bboxToCells } from '../transform2d';
 import { Bbox, LocalTransform, decomposeMatrix, matApplyPoint } from '../sceneTransform';
-import {
-  CompositionState, GroupNode, ImageObject, PathSegment, SVGObject, makeViewport,
-} from '../types';
-
-const WHITE = { r: 255, g: 255, b: 255 };
+import { CompositionState, ImageObject, PathSegment, SVGObject } from '../types';
+import { WHITE, testGroup, testPage } from './compositionPage.test-utils';
 
 function rectSvg(
   id: string, x: number, y: number, w: number, h: number, extra: Partial<SVGObject> = {},
@@ -45,32 +42,6 @@ function rectSvg(
   for (let i = 0; i < pts.length - 1; i++) segments.push({ kind: 'line', start: pts[i], end: pts[i + 1] });
   return { id, segments, color: WHITE, ...computeSVGBbox(segments), ...extra };
 }
-
-function makeState(parts: Partial<CompositionState> = {}): CompositionState {
-  const svgObjects = parts.svgObjects ?? [];
-  const images = parts.images ?? [];
-  return {
-    id: 't', name: 't',
-    figures: [], svgObjects, images, imageBlobs: {},
-    lineDraft: null, arcDraft: null,
-    editingLineId: null, selectedVertexIndex: null,
-    lastChosenColor: WHITE, customColors: [],
-    groups: parts.groups ?? [],
-    sceneOrder: parts.sceneOrder ?? [...svgObjects, ...images].map((n) => n.id),
-    gridLevel: 0, strokeScale: 8, gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
-    selectedFigureIds: new Set(),
-    activeFigureKey: null,
-    compTool: 'select', createRegion: null, renderGeneration: 0,
-    ...parts,
-  };
-}
-
-const group = (id: string): GroupNode => ({
-  id, name: id, translateX: 0, translateY: 0,
-  scaleX: 1, scaleY: 1, rotation: 0, mirrorH: false, mirrorV: false,
-});
 
 function setTransform(state: CompositionState, id: string, t: LocalTransform): CompositionState {
   const graph = state.graph ?? fromLegacy(state);
@@ -187,9 +158,9 @@ describe('a resize lands where the drag put it, whatever the node is under', () 
    *  stored box can name, because the vertices carry the turn and the box
    *  is the upright rectangle around them. */
   function tiltedGroupPath(): CompositionState {
-    const state = withSceneGraph(makeState({
+    const state = withSceneGraph(testPage({
       svgObjects: [rectSvg('svg_1', 10, 10, 4, 2, { groupId: 'g1' })],
-      groups: [group('g1')], sceneOrder: ['svg_1'],
+      groups: [testGroup('g1')], sceneOrder: ['svg_1'],
     }));
     return setTransform(state, 'g1', { tx: 0, ty: 0, sx: 1, sy: 1, rotationDeg: 30 });
   }
@@ -287,7 +258,7 @@ describe('a resize lands where the drag put it, whatever the node is under', () 
   });
 
   it('is exactly the old world-box stretch for an upright, ungrouped node', () => {
-    const state = withSceneGraph(makeState({
+    const state = withSceneGraph(testPage({
       images: [{
         id: 'img_1', imageId: 'i', cellX: 3, cellY: 5, cellWidth: 4, cellHeight: 2,
         pixelWidth: 40, pixelHeight: 20, mimeType: 'image/png',
@@ -303,7 +274,7 @@ describe('a resize lands where the drag put it, whatever the node is under', () 
   });
 
   it('maps a quarter-turned image drag onto its own axes', () => {
-    let state = withSceneGraph(makeState({
+    let state = withSceneGraph(testPage({
       images: [{
         id: 'img_1', imageId: 'i', cellX: 0, cellY: 0, cellWidth: 4, cellHeight: 2,
         pixelWidth: 40, pixelHeight: 20, mimeType: 'image/png',
@@ -329,13 +300,13 @@ describe('a resize lands where the drag put it, whatever the node is under', () 
   });
 
   it('carries a group scale: a local box is not a world one', () => {
-    let state = withSceneGraph(makeState({
+    let state = withSceneGraph(testPage({
       images: [{
         id: 'img_1', imageId: 'i', groupId: 'g1',
         cellX: 0, cellY: 0, cellWidth: 4, cellHeight: 2,
         pixelWidth: 40, pixelHeight: 20, mimeType: 'image/png',
       } as ImageObject],
-      groups: [group('g1')], sceneOrder: ['img_1'],
+      groups: [testGroup('g1')], sceneOrder: ['img_1'],
     }));
     state = setTransform(state, 'g1', { tx: 0, ty: 0, sx: 3, sy: 3, rotationDeg: 0 });
     const before = drawnRect(state.graph!, 'img_1');
@@ -347,7 +318,7 @@ describe('a resize lands where the drag put it, whatever the node is under', () 
   });
 
   it('refuses an unknown id', () => {
-    const state = withSceneGraph(makeState({}));
+    const state = withSceneGraph(testPage({}));
     expect(rescaleLeafLocal(state.graph!, 'nope', { x: 0, y: 0, width: 1, height: 1 })).toBeNull();
   });
 });

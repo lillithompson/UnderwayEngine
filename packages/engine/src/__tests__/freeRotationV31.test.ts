@@ -1,7 +1,6 @@
 import {
   applyCompOps,
   computeSVGBbox,
-  deriveSceneOrderFromKindArrays,
   findSceneObjectAtCell,
   revertCompOps,
   setNodeAngleDeg,
@@ -18,10 +17,8 @@ import {
   PathSegment,
   SVGObject,
   TextObject,
-  makeViewport,
 } from '../types';
-
-const WHITE = { r: 255, g: 255, b: 255 };
+import { testPage } from './compositionPage.test-utils';
 
 function makeImage(id: string, overrides: Partial<ImageObject> = {}): ImageObject {
   return {
@@ -43,37 +40,12 @@ function sb(svg: Omit<SVGObject, 'cellX' | 'cellY' | 'cellWidth' | 'cellHeight'>
   return { ...svg, ...computeSVGBbox(svg.segments) };
 }
 
-function makeState(parts: Partial<CompositionState> = {}): CompositionState {
-  const figures = parts.figures ?? [];
-  const svgObjects = parts.svgObjects ?? [];
-  const images = parts.images ?? [];
-  const texts = parts.texts ?? [];
-  return {
-    id: 't', name: 't',
-    figures, svgObjects, images, texts, imageBlobs: {},
-    lineDraft: null, arcDraft: null,
-    editingLineId: null, selectedVertexIndex: null,
-    lastChosenColor: WHITE, customColors: [],
-    groups: parts.groups ?? [],
-    sceneOrder: parts.sceneOrder ?? deriveSceneOrderFromKindArrays({ figures, svgObjects, images, texts }),
-    gridLevel: 0, strokeScale: 8, gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
-    selectedFigureIds: new Set(),
-    activeFigureKey: null,
-    compTool: 'select',
-    createRegion: null,
-    renderGeneration: 0,
-    ...parts,
-  };
-}
-
 // ── Rotated hit-testing ───────────────────────────────────────────────
 
 describe('findSceneObjectAtCell with free rotation', () => {
   test('a 45° image is hit outside its AABB and missed inside an emptied corner', () => {
-    const rotated = makeState({ images: [makeImage('img_1', { angleDeg: 45 })] });
-    const upright = makeState({ images: [makeImage('img_1')] });
+    const rotated = testPage({ images: [makeImage('img_1', { angleDeg: 45 })] });
+    const upright = testPage({ images: [makeImage('img_1')] });
 
     // (2, -0.5) is above the AABB top edge but inside the rotated square,
     // which pokes past the edge midpoint.
@@ -96,7 +68,7 @@ describe('setNodeRotation op', () => {
     ((state.images ?? []).find((i) => i.id === id) as { angleDeg?: number }).angleDeg;
 
   test('applyCompOps sets the angle; revertCompOps restores the prior value', () => {
-    const state = makeState({ images: [makeImage('img_1', { angleDeg: 10 })] });
+    const state = testPage({ images: [makeImage('img_1', { angleDeg: 10 })] });
     const entry = [{ op: 'setNodeRotation' as const, id: 'img_1', oldAngleDeg: 10, newAngleDeg: 55 }];
     const applied = applyCompOps(state, entry);
     expect(angleOf(applied, 'img_1')).toBeCloseTo(55);
@@ -105,7 +77,7 @@ describe('setNodeRotation op', () => {
   });
 
   test('setNodeAngleDeg clears the field for 0 / undefined', () => {
-    const state = makeState({ images: [makeImage('img_1', { angleDeg: 20 })] });
+    const state = testPage({ images: [makeImage('img_1', { angleDeg: 20 })] });
     expect(angleOf(setNodeAngleDeg(state, 'img_1', 0), 'img_1')).toBeUndefined();
     expect(angleOf(setNodeAngleDeg(state, 'img_1', undefined), 'img_1')).toBeUndefined();
     expect(angleOf(setNodeAngleDeg(state, 'img_1', 33), 'img_1')).toBeCloseTo(33);

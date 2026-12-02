@@ -14,7 +14,8 @@ import { commitCanvasPaint, createCanvasPaintWorking, stampCanvasPaint } from '@
 import { createPaintObjectFromTiles, mintPaintObjectId } from '@/engine/paintObject';
 import type { PaintObject, RGBColor } from '@/engine/types';
 import { makeBlankComposition } from '@/editor/blankComposition';
-import { makeViewport, type ImageObject, type TextObject } from '@/engine/types';
+import type { ImageObject, TextObject } from '@/engine/types';
+import { testPage } from '@/engine/__tests__/compositionPage.test-utils';
 import type {
   CommonFormatIssue, PromptStep, ScaffoldEditorConfig, ScaffoldNode,
 } from '../formats/editorConfig';
@@ -239,48 +240,13 @@ export interface TestEditorConfig extends ScaffoldEditorConfig {
 
 /**
  * A CompositionState the engine's reducers accept, built from the pieces a
- * test hands in. Mirrors the engine's own minimal inline fixture
- * (packages/engine/src/__tests__/imageSceneObject.test.ts) so `applyCompOps`
- * sees exactly the shape it expects.
+ * test hands in: the engine's one test page (`testPage`,
+ * packages/engine/src/__tests__/compositionPage.test-utils.ts), so
+ * `applyCompOps` sees exactly the shape the engine's own suites build, and
+ * a new required field is added there once (DrawBots report 17ee9125).
  */
 export function makeScaffoldState(parts: Partial<CompositionState> = {}): CompositionState {
-  const figures = parts.figures ?? [];
-  const svgObjects = parts.svgObjects ?? [];
-  const images = parts.images ?? [];
-  const texts = parts.texts ?? [];
-  return {
-    id: 'test',
-    name: 'test',
-    figures,
-    svgObjects,
-    images,
-    texts,
-    imageBlobs: {},
-    lineDraft: null,
-    arcDraft: null,
-    editingLineId: null,
-    selectedVertexIndex: null,
-    lastChosenColor: { r: 255, g: 255, b: 255 },
-    customColors: [],
-    groups: [],
-    sceneOrder: [
-      ...images.map((i) => i.id),
-      ...figures.map((f) => f.id),
-      ...svgObjects.map((s) => s.id),
-      ...texts.map((t) => t.id),
-    ],
-    gridLevel: 0,
-    strokeScale: 8,
-    gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
-    selectedFigureIds: new Set(),
-    activeFigureKey: null,
-    compTool: 'select',
-    createRegion: null,
-    renderGeneration: 0,
-    ...parts,
-  };
+  return testPage(parts);
 }
 
 export function makeImage(id: string, overrides: Partial<ImageObject> = {}): ImageObject {

@@ -19,27 +19,10 @@
  */
 
 import { applyCompOps, withSceneGraph } from '../compositionOps';
-import { CompUndoEntry, CompositionState, SVGObject, makeViewport } from '../types';
+import { CompUndoEntry, CompositionState, SVGObject } from '../types';
+import { testPage } from './compositionPage.test-utils';
 
 jest.mock('@/native-shell/bridge/webBridge', () => ({ logToNative: jest.fn() }));
-
-function makeState(overrides: Partial<CompositionState> = {}): CompositionState {
-  return {
-    id: 'test', name: 'test',
-    figures: [], svgObjects: [], images: [], texts: [],
-    paintObjects: [], patternObjects: [], imageBlobs: {},
-    lineDraft: null, arcDraft: null,
-    editingLineId: null, selectedVertexIndex: null,
-    lastChosenColor: { r: 255, g: 255, b: 255 }, customColors: [],
-    groups: [], sceneOrder: [],
-    gridLevel: 0, strokeScale: 8, gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
-    selectedFigureIds: new Set(), activeFigureKey: null,
-    compTool: 'select', createRegion: null, renderGeneration: 0,
-    ...overrides,
-  };
-}
 
 /** A 4 x 3 rectangle at (x, y). */
 const svg = (id: string, x: number, y: number): SVGObject => ({
@@ -55,7 +38,7 @@ const svg = (id: string, x: number, y: number): SVGObject => ({
 
 /** `loose` outside any group; `in_a` and `in_b` inside group `g1`. */
 function scene(): CompositionState {
-  const grouped = withSceneGraph(makeState({
+  const grouped = withSceneGraph(testPage({
     svgObjects: [svg('loose', 0, 0), svg('in_a', 10, 0), svg('in_b', 10, 8)],
     sceneOrder: ['loose', 'in_a', 'in_b'],
   }));

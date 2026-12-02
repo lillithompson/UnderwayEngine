@@ -27,30 +27,13 @@ import { getNode, worldMatrix } from '../sceneGraph';
 import { localContentBox } from '../sceneHitFrame';
 import { matApplyCorners } from '../sceneTransform';
 import {
-  CompUndoEntry, CompositionState, ImageObject, SVGObject, TextObject, makeViewport,
+  CompUndoEntry, CompositionState, ImageObject, SVGObject, TextObject,
 } from '../types';
+import { testPage } from './compositionPage.test-utils';
 
 jest.mock('@/native-shell/bridge/webBridge', () => ({ logToNative: jest.fn() }));
 
 // ── A scene of one group, its members turned off the axes ──────────────
-
-function makeState(overrides: Partial<CompositionState> = {}): CompositionState {
-  return {
-    id: 'test', name: 'test',
-    figures: [], svgObjects: [], images: [], texts: [],
-    paintObjects: [], patternObjects: [], imageBlobs: {},
-    lineDraft: null, arcDraft: null,
-    editingLineId: null, selectedVertexIndex: null,
-    lastChosenColor: { r: 255, g: 255, b: 255 }, customColors: [],
-    groups: [], sceneOrder: [],
-    gridLevel: 0, strokeScale: 8, gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
-    selectedFigureIds: new Set(), activeFigureKey: null,
-    compTool: 'select', createRegion: null, renderGeneration: 0,
-    ...overrides,
-  };
-}
 
 /** A 4 x 3 rectangle at (x, y), turned off the quarters so a group scaled
  *  off-square shears it — the case the legacy fields cannot hold. */
@@ -80,7 +63,7 @@ const text = (id: string, x: number, y: number): TextObject => ({
 
 const IDS = ['svg_1', 'svg_2', 'img_1', 'txt_1'];
 
-const scene = () => withSceneGraph(makeState({
+const scene = () => withSceneGraph(testPage({
   svgObjects: [svg('svg_1', 2, 2), svg('svg_2', 10, 8)],
   images: [image('img_1', 2, 12)],
   texts: [text('txt_1', 12, 2)],

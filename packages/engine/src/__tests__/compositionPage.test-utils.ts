@@ -11,7 +11,9 @@ import {
  * 7c7e2448 (compositionOpsItemRuns.test.ts) and f995c96b
  * (sceneGraphNodeShape.test.ts) had each written them out again from
  * compositionOpsEntryBatch.test.ts. What a suite varies is an override, or
- * a thin adapter of its own over these.
+ * a thin adapter of its own over these. The editor package's
+ * `makeScaffoldState` is `testPage` too (report 17ee9125), so a field
+ * CompositionState gains is added here once for both packages.
  */
 
 export const WHITE = { r: 255, g: 255, b: 255 };

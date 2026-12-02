@@ -28,8 +28,9 @@ import { applyCompOps, withSceneGraph } from '../compositionOps';
 import { getNode, worldMatrix } from '../sceneGraph';
 import { svgLocalGeometry } from '../sceneDrawnContent';
 import {
-  CompUndoOp, CompositionState, RGBColor, SVGObject, SVGSubpath, makeViewport,
+  CompUndoOp, CompositionState, RGBColor, SVGObject, SVGSubpath,
 } from '../types';
+import { testPage } from './compositionPage.test-utils';
 
 jest.mock('@/native-shell/bridge/webBridge', () => ({ logToNative: jest.fn() }));
 
@@ -50,20 +51,7 @@ const rect: SVGObject = {
 } as SVGObject;
 
 function makeState(): CompositionState {
-  return withSceneGraph({
-    id: 'test', name: 'test',
-    figures: [], svgObjects: [rect], images: [], texts: [],
-    paintObjects: [], patternObjects: [], imageBlobs: {},
-    lineDraft: null, arcDraft: null,
-    editingLineId: null, selectedVertexIndex: null,
-    lastChosenColor: { r: 255, g: 255, b: 255 }, customColors: [],
-    groups: [], sceneOrder: ['svg_1'],
-    gridLevel: 0, strokeScale: 8, gridIntensity: 0.5,
-    camera: { offsetX: 0, offsetY: 0, zoom: 1 },
-    viewport: makeViewport(800, 600),
-    selectedFigureIds: new Set(), activeFigureKey: null,
-    compTool: 'select', createRegion: null, renderGeneration: 0,
-  } as CompositionState);
+  return withSceneGraph(testPage({ svgObjects: [rect] }));
 }
 
 /** The top side red, the other three left alone — the shape a stroke over
