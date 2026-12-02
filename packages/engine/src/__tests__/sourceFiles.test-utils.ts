@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readFileSync, readdirSync } from 'fs';
 import { join, relative, resolve, sep } from 'path';
 
 /**
@@ -7,17 +7,24 @@ import { join, relative, resolve, sep } from 'path';
  * that has one home) and the ones that load every `.tile` fixture. Six
  * suites each wrote their own until DrawBots report d8ddf435, so which
  * files a walk kept and which folders it left out could drift apart
- * between them; that is decided here now, and `sourceFiles.test.ts`
- * refuses a suite that writes another.
+ * between them; that is decided in one place now, and
+ * `sourceFiles.test.ts` refuses a suite that writes another.
  *
- * `sourceFiles` is DrawBots' walk (its `scripts/lib/sourceFiles.js`), with
- * the same options and the same answers, so a scan reads a tree the same
- * way in the engine as in that app.
+ * The walk itself is `tooling/sourceFiles.js`, plain node so that a script
+ * outside any test run walks the same files the tests do (DrawBots' icon
+ * font generator, report 84925e5b); this is its typed face for the
+ * engine's suites, and an app that vendors the engine gives it one of its
+ * own. Neither writes a walk: a folder to leave out is added once, there.
  *
  * Every path `sourceFiles` returns is absolute, in the order the
  * directories list them, a folder's files where the folder is (depth
  * first).
  */
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const walker = require('../../../../tooling/sourceFiles.js') as {
+  sourceFiles: (dir: string, walk?: SourceWalk) => string[];
+};
 
 export interface SourceWalk {
   /** The test side too: `__tests__` and `__mocks__` folders and any
@@ -27,27 +34,9 @@ export interface SourceWalk {
   match?: RegExp;
 }
 
-/** Folders no walk enters: installed or generated, never source. */
-const NEVER_WALKED = ['node_modules'];
-/** A tree's test side, left out unless the walk asks for it (`tests`). */
-const TEST_FOLDERS = ['__tests__', '__mocks__'];
-const TEST_FILE = /\.test\./;
-
 /** Every source file under `dir`, recursively. */
-export function sourceFiles(dir: string, { tests = false, match = /\.tsx?$/ }: SourceWalk = {}): string[] {
-  const out: string[] = [];
-  const walk = (at: string) => {
-    for (const name of readdirSync(at)) {
-      const path = join(at, name);
-      if (statSync(path).isDirectory()) {
-        if (!NEVER_WALKED.includes(name) && (tests || !TEST_FOLDERS.includes(name))) walk(path);
-      } else if (match.test(name) && (tests || !TEST_FILE.test(name))) {
-        out.push(path);
-      }
-    }
-  };
-  walk(dir);
-  return out;
+export function sourceFiles(dir: string, options: SourceWalk = {}): string[] {
+  return walker.sourceFiles(dir, options);
 }
 
 /** This repo's `packages/` folder: engine, shell, editor-ui, editor. */

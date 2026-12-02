@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join, relative, sep } from 'path';
+import { join, relative, resolve, sep } from 'path';
 import { packageSourcesWhere, sourceFiles, TEST_DATA, tileFixtures } from './sourceFiles.test-utils';
 
 // The one walk the engine's tests read the packages and the fixtures
@@ -82,4 +82,17 @@ it('is the one recursive walk in the engine\'s tests: no suite writes its own', 
     { tests: true },
   ).filter((f) => !ours.includes(f));
   expect(walks).toEqual([]);
+});
+
+it('takes the walk from `tooling/sourceFiles.js`, and writes none of its own', () => {
+  // Plain node and in tooling/, so an app that vendors the engine requires
+  // the same walk from a script no test run loads (DrawBots' icon font,
+  // report 84925e5b, reached from its metro.config.js): the folders a walk
+  // leaves out are added once, there, and both faces read them from it.
+  const face = readFileSync(join(__dirname, 'sourceFiles.test-utils.ts'), 'utf8');
+  expect(face).toContain("require('../../../../tooling/sourceFiles.js')");
+  expect(face).not.toMatch(/\bstatSync\(|\.isDirectory\(\)/);
+  const walk = readFileSync(resolve(__dirname, '..', '..', '..', '..', 'tooling', 'sourceFiles.js'), 'utf8');
+  expect(walk).toContain("const NEVER_WALKED = ['node_modules'];");
+  expect(walk).toContain('module.exports = { sourceFiles };');
 });
