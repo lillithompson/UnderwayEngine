@@ -7,9 +7,11 @@
  * resolves: until then a pooled element still holds the frame decoded for
  * the PREVIOUS call. Setting `''` (the pool's teardown) fires nothing.
  *
- * One copy, for the pool's own suite and for an app's measurement drawn
- * through the pool (DrawBots' `web/editor/__tests__/thumbTopLuma.test.ts`),
- * which had each written it out (DrawBots report c2e70ab3).
+ * One copy, for the pool's own suite, the SVG rasterizer's
+ * (`svgRasterize.test.ts`, which draws through the pool) and an app's
+ * measurement drawn through the pool (DrawBots'
+ * `web/editor/__tests__/thumbTopLuma.test.ts`), which had each written it
+ * out (DrawBots reports c2e70ab3, 93314523).
  */
 
 export interface LazyImage {

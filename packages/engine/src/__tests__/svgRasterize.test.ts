@@ -1,35 +1,14 @@
 import { rasterizeSvgToImageDataUri, rasterizeSvgToPixels } from '../svgRasterize';
+import { lazyImages } from './lazyImage.test-utils';
 
-// Mock global Image for web path.
-//
-// Models WebKit's LAZY SVG decode, which is the behaviour the rasterizer has
-// to defend against: `load` fires as soon as the src is set, but the frame
-// that drawImage would paint (`decodedFrame`) only swaps to the new src when
-// decode() resolves. Until then the pooled element still holds the frame
-// decoded for the PREVIOUS call.
-let decodeFails = false;
-const images: MockImage[] = [];
-class MockImage {
-  onload: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  _src = '';
-  /** The src whose frame is currently drawable — what drawImage would paint. */
-  decodedFrame = '';
-  constructor() { images.push(this); }
-  set src(val: string) {
-    this._src = val;
-    setTimeout(() => this.onload?.(), 0);
-  }
-  get src() { return this._src; }
-  decode(): Promise<void> {
-    return new Promise((resolve, reject) => setTimeout(() => {
-      if (decodeFails) { reject(new Error('decode failed')); return; }
-      this.decodedFrame = this._src;
-      resolve();
-    }, 0));
-  }
-}
-(global as any).Image = MockImage;
+// The global Image is the engine's lazily decoding fake
+// (`lazyImage.test-utils.ts`), which models WebKit's LAZY SVG decode: the
+// behaviour the rasterizer has to defend against. `load` fires as soon as
+// the src is set, but the frame that drawImage would paint (`decodedFrame`)
+// only swaps to the new src when decode() resolves. Until then the pooled
+// element still holds the frame decoded for the PREVIOUS call.
+const fakes = lazyImages();
+(global as any).Image = fakes.Image;
 
 // Mock canvas context. drawImage records which frame was drawable at the
 // moment of the draw, so a test can catch a stale one being painted.
@@ -61,7 +40,7 @@ describe('rasterizeSvgToPixels', () => {
     mockCtx.getImageData.mockImplementation(() => mockImageData);
     mockCanvas.getContext.mockReturnValue(mockCtx);
     drawnFrames.length = 0;
-    decodeFails = false;
+    fakes.reset();
   });
 
   test('returns pixel data with correct dimensions', async () => {
@@ -146,7 +125,7 @@ describe('rasterizeSvgToPixels', () => {
 
   test('returns null when the frame never decodes, rather than drawing a stale one', async () => {
     await rasterizeSvgToPixels('<svg>good</svg>', 4, 4);
-    decodeFails = true;
+    fakes.decodeFails = true;
 
     const result = await rasterizeSvgToPixels('<svg>undecodable</svg>', 4, 4);
 
@@ -156,10 +135,10 @@ describe('rasterizeSvgToPixels', () => {
   });
 
   test('a decode failure does not block the queue', async () => {
-    decodeFails = true;
+    fakes.decodeFails = true;
     const p1 = rasterizeSvgToPixels('<svg>bad</svg>', 4, 4);
     await p1;
-    decodeFails = false;
+    fakes.decodeFails = false;
 
     const r2 = await rasterizeSvgToPixels('<svg>after</svg>', 4, 4);
 
@@ -188,7 +167,7 @@ describe('rasterizeSvgToImageDataUri', () => {
     mockImageData.data.fill(255);
     mockCtx.getImageData.mockImplementation(() => mockImageData);
     mockCanvas.getContext.mockReturnValue(mockCtx);
-    decodeFails = false;
+    fakes.reset();
   });
 
   test('a frame opaque edge to edge encodes as JPEG at the given quality', async () => {
