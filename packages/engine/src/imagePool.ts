@@ -26,6 +26,7 @@
  */
 
 import { releaseCanvas } from './canvasRelease';
+import { createSerialQueue } from './serialQueue';
 
 /** How long a picture may take to load before the call gives up on it. */
 export const IMAGE_LOAD_TIMEOUT_MS = 15000;
@@ -66,17 +67,16 @@ export interface ImagePool {
 export function createImagePool(): ImagePool {
   let canvas: HTMLCanvasElement | null = null;
   let img: HTMLImageElement | null = null;
-  let queue: Promise<unknown> = Promise.resolve();
+  // The engine's one serial queue (serialQueue.ts): a call that fails does
+  // not hold up the ones behind it.
+  const serial = createSerialQueue();
   return {
     draw<T>(src: ImagePoolSrc, use: ImagePoolUse<T>): Promise<T | null> {
-      const job = queue.then(() => {
+      return serial(() => {
         if (!canvas) canvas = document.createElement('canvas');
         if (!img) img = new Image();
         return drawPooled(img, canvas, src, use);
       });
-      // .catch so one failure doesn't wedge every later call behind it.
-      queue = job.catch(() => {});
-      return job;
     },
   };
 }
