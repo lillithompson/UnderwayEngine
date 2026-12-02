@@ -3,7 +3,9 @@
 One implementation of the review gate, the ship pass, the doc-path check,
 the pre-push hook, the CI backstop, the ship skill and the shared CLAUDE.md
 rules (and the UX flow capture, beside them), consumed by every project through the engine submodule it already
-vendors. A project keeps only stubs that point here and one small
+vendors, with the few plain-node helpers a project's scripts and the
+engine's own tests must share rather than each keep a copy of
+(`engine-module.js`, `sourceFiles.js`). A project keeps only stubs that point here and one small
 `underway.config.json` with its own values. The copies Sol and DrawBot
 carried under `scripts/` had drifted by hundreds of lines; CozyJournal had
 none. That is what this replaces.
@@ -20,6 +22,7 @@ none. That is what this replaces.
 | `skills/build-ux-flow.md` | The `/build-ux-flow` skill's text; the project's `.claude/skills/build-ux-flow/SKILL.md` points here |
 | `case_studies/` | What that skill films and builds with: `harness.js` (`createHarness`, headless Chrome over a web build: a phone or an iPad, touched and turnable (`rotate`), or a laptop's or an ultrawide monitor's window, moused, and resizable mid-flow — `DEVICES`; the installed Google Chrome on a Mac, Windows or Linux, or `CAPTURE_CHROME` — `chromePath`), `sheet.js` (contact sheet), `build-writeup.js` and `writeup.template.html` (the published page), `compare-pdf.js` (a flow filmed on several screens at once, side by side in a PDF, a page a state), `jpegs.js` (frames made JPEGs through Chrome, for both), `paths.js` (where the output goes) |
 | `engine-module.js` | `engineModule(name)`: an engine module (`packages/engine/src/<name>.ts`) compiled to CommonJS and run, for plain-node scripts that should read with the app's code rather than a copy of it — the case studies' frame sizes (`imageHeaderSize.ts`' `pngHeaderSize`), and a project's own scripts. Needs the project's `typescript` dev dependency; serves only imports of engine siblings (`./name`) |
+| `sourceFiles.js` | `sourceFiles(dir, { tests, match })`: the one recursive walk of a tree for its source files, for the tests that read a codebase as text (the engine's scans of the packages, the `.tile` fixture loaders, an app's source pins) and the scripts that must walk the same files those tests do. Plain node, so a script no test run loads reaches it (DrawBots' icon font generator, through its `metro.config.js`); the engine's tests take it through `packages/engine/src/__tests__/sourceFiles.test-utils.ts` and an app gives it a typed face of its own. What a walk leaves out (`node_modules` always, the test side unless asked) is written here, once |
 | `CLAUDE.shared.md` | The rules every project's `CLAUDE.md` imports |
 | `pre-push` | The hook `init.js` writes to a project's `.githooks/pre-push`: the gate's path once, a sentence when the engine submodule is not checked out, else the gate |
 | `workflows/submodule-pointer-check.yml` | The CI backstop for an unpushed submodule pointer |
@@ -61,6 +64,10 @@ Then, by hand, once:
 - `jest.config.js`: drop `scripts/` from the roots if nothing else is
   tested there.
 
+- `scripts/lib/sourceFiles.js` and a typed face beside the tests, when the
+  project's pins read it as text: the file under `scripts/` is the path a
+  plain-node script knows the walk by (`require('../../vendor/UnderwayEngine/tooling/sourceFiles.js')`)
+  and holds no walk of its own, and the face is the tests' import of it.
 - `scripts/case_studies/`, when the project is going to film flows: a
   `harness.js` calling `createHarness` with its own routes, and a `README.md`
   that holds the values `skills/build-ux-flow.md` lists under "The project's
