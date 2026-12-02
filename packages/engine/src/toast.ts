@@ -1,11 +1,11 @@
-type Listener = (message: string) => void;
-const listeners = new Set<Listener>();
+import { createListeners } from './listeners';
+
+const listeners = createListeners<string>();
 
 export function showToast(message: string): void {
-  listeners.forEach(fn => fn(message));
+  listeners.notify(message);
 }
 
-export function subscribeToast(fn: Listener): () => void {
-  listeners.add(fn);
-  return () => { listeners.delete(fn); };
+export function subscribeToast(fn: (message: string) => void): () => void {
+  return listeners.subscribe(fn);
 }

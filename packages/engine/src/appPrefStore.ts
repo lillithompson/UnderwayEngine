@@ -18,6 +18,8 @@
 // that knows the screen is coming starts the read ahead of it (DrawBots' making
 // flow's panes, report 8628758e), and the first render reads what was kept.
 
+import { createListeners } from './listeners';
+
 export interface AppPrefStore<T> {
   subscribe(listener: () => void): () => void;
   getSnapshot(): T;
@@ -40,20 +42,16 @@ export function createAppPrefStore<T>({ initial, load, save }: {
   save?: (value: T) => void;
 }): AppPrefStore<T> {
   let value = initial;
-  const listeners = new Set<() => void>();
+  const listeners = createListeners();
   let readStarted = false;
   // A host seed or a user change has authoritatively set the value, so an
   // in-flight local read must not land on top of it.
   let overridden = false;
 
-  const emit = () => {
-    for (const listener of Array.from(listeners)) listener();
-  };
-
   const assign = (next: T): boolean => {
     if (Object.is(value, next)) return false;
     value = next;
-    emit();
+    listeners.notify();
     return true;
   };
 
@@ -68,11 +66,9 @@ export function createAppPrefStore<T>({ initial, load, save }: {
 
   return {
     subscribe(listener) {
-      listeners.add(listener);
+      const leave = listeners.subscribe(listener);
       startRead();
-      return () => {
-        listeners.delete(listener);
-      };
+      return leave;
     },
     getSnapshot() {
       return value;

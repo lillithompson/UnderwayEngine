@@ -12,8 +12,10 @@
 // metrics) in response. Kept in its own dependency-free module so it's unit
 // testable without pulling in expo-font (loadPackFonts) or React (the hook).
 
+import { createListeners } from '@/engine/listeners';
+
 let epoch = 0;
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 /** Current epoch; bumped once each time the pack fonts settle. */
 export function getFontsEpoch(): number {
@@ -22,14 +24,11 @@ export function getFontsEpoch(): number {
 
 /** Subscribe to epoch bumps; returns an unsubscribe fn. */
 export function subscribeFontsEpoch(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.subscribe(listener);
 }
 
 /** Bump the epoch and notify subscribers (call when faces finish loading). */
 export function bumpFontsEpoch(): void {
   epoch += 1;
-  for (const listener of listeners) listener();
+  listeners.notify();
 }

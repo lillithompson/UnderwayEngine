@@ -1,4 +1,5 @@
 import { createAppPrefStore } from './appPrefStore';
+import { createListeners } from './listeners';
 import { loadGridSnap, saveGridSnap } from './persistence';
 
 // App-level "Grid Snap" preference: when on, dragging an object moves it in
@@ -35,7 +36,7 @@ function effective(): boolean {
 // Setting `chosen` to the value the fallback was already producing (the very
 // first tap of a toggle that was showing its default) changes this store's
 // internals but nothing a subscriber can observe, and must stay silent.
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 let lastEffective = effective();
 let bridged: (() => void) | null = null;
 
@@ -43,20 +44,18 @@ function emitIfChanged(): void {
   const now = effective();
   if (now === lastEffective) return;
   lastEffective = now;
-  for (const listener of Array.from(listeners)) listener();
+  listeners.notify();
 }
 
 export function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
+  const leave = listeners.subscribe(listener);
   if (bridged === null) {
     // One internal subscription relays the chosen layer (and kicks off its
     // lazy load). Never torn down: it is module-scoped and costs one closure.
     lastEffective = effective();
     bridged = chosenStore.subscribe(emitIfChanged);
   }
-  return () => {
-    listeners.delete(listener);
-  };
+  return leave;
 }
 
 export function getSnapshot(): boolean {

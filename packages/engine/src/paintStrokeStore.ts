@@ -1,5 +1,6 @@
 import type { PaintStrokeDraft, RGBColor } from './types';
 import { PaintStrokeSVGSnapshot } from './types';
+import { createListeners } from './listeners';
 
 /**
  * Out-of-React store for the Color tool's in-flight paint stroke.
@@ -17,7 +18,7 @@ import { PaintStrokeSVGSnapshot } from './types';
  */
 
 let draft: PaintStrokeDraft | null = null;
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 export function getPaintStrokeDraft(): PaintStrokeDraft | null {
   return draft;
@@ -27,7 +28,7 @@ export function getPaintStrokeDraft(): PaintStrokeDraft | null {
  *  `null` at stroke end / cancel). Notifies subscribers. */
 export function setPaintStrokeDraft(next: PaintStrokeDraft | null): void {
   draft = next;
-  notify();
+  listeners.notify();
 }
 
 /** Mutate the existing draft in place (for the rAF-flush hot path where
@@ -36,19 +37,14 @@ export function setPaintStrokeDraft(next: PaintStrokeDraft | null): void {
  *  Notifies subscribers when the mutator reports it changed something. */
 export function mutatePaintStrokeDraft(mutate: (d: PaintStrokeDraft) => boolean): void {
   if (!draft) return;
-  if (mutate(draft)) notify();
+  if (mutate(draft)) listeners.notify();
 }
 
 /** Subscribe to draft changes. Returns an unsubscribe. The callback fires
  *  synchronously after every `setPaintStrokeDraft`, and after a
  *  `mutatePaintStrokeDraft` whose mutator returned true. */
 export function subscribePaintStroke(cb: () => void): () => void {
-  listeners.add(cb);
-  return () => { listeners.delete(cb); };
-}
-
-function notify(): void {
-  for (const cb of listeners) cb();
+  return listeners.subscribe(cb);
 }
 
 // Re-export types for convenience (so consumers don't need a separate import).

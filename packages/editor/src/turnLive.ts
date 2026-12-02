@@ -21,16 +21,17 @@
 // carries the ANGLE for the rotation readout — a different question about
 // the same gesture.
 
+import { createListeners } from '@/engine/listeners';
+
 export interface TurnLive {
   nodeId: string;
 }
 
 let live: TurnLive | null = null;
-const listeners = new Set<(v: TurnLive | null) => void>();
+const listeners = createListeners<TurnLive | null>();
 
 export function subscribeTurnLive(fn: (v: TurnLive | null) => void): () => void {
-  listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return listeners.subscribe(fn);
 }
 
 export function getTurnLive(): TurnLive | null {
@@ -39,7 +40,7 @@ export function getTurnLive(): TurnLive | null {
 
 function emit(next: TurnLive | null): void {
   live = next;
-  for (const fn of Array.from(listeners)) fn(next);
+  listeners.notify(next);
 }
 
 /** A turn gesture is moving `nodeId`. Publishers call this from every move

@@ -1,27 +1,22 @@
 import { loadShowTouches, saveShowTouches } from './persistence';
+import { createListeners } from './listeners';
 
 let value = false;
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 let loaded = false;
 
-function emit() {
-  for (const listener of listeners) listener();
-}
-
 export function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
+  const leave = listeners.subscribe(listener);
   if (!loaded) {
     loaded = true;
     loadShowTouches().then(stored => {
       if (stored !== value) {
         value = stored;
-        emit();
+        listeners.notify();
       }
     });
   }
-  return () => {
-    listeners.delete(listener);
-  };
+  return leave;
 }
 
 export function getSnapshot(): boolean {
@@ -31,6 +26,6 @@ export function getSnapshot(): boolean {
 export function setShowTouches(next: boolean): void {
   if (value === next) return;
   value = next;
-  emit();
+  listeners.notify();
   saveShowTouches(next);
 }

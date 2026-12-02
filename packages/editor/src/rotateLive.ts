@@ -7,16 +7,17 @@
 // the twist's readout shows for each. Cleared on commit (or abandon); the
 // surface hides the readout on null.
 
+import { createListeners } from '@/engine/listeners';
+
 export interface RotateLive {
   angleDeg: number;
 }
 
 let live: RotateLive | null = null;
-const listeners = new Set<(v: RotateLive | null) => void>();
+const listeners = createListeners<RotateLive | null>();
 
 export function subscribeRotateLive(fn: (v: RotateLive | null) => void): () => void {
-  listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return listeners.subscribe(fn);
 }
 
 export function getRotateLive(): RotateLive | null {
@@ -25,7 +26,7 @@ export function getRotateLive(): RotateLive | null {
 
 function emit(next: RotateLive | null): void {
   live = next;
-  for (const fn of Array.from(listeners)) fn(next);
+  listeners.notify(next);
 }
 
 /** The slider passed through `angleDeg`: every move emits (the readout

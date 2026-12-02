@@ -1,27 +1,22 @@
 import { DEFAULT_THUMBNAIL_LINE_WIDTH, loadThumbnailLineWidth, saveThumbnailLineWidth } from './persistence';
+import { createListeners } from './listeners';
 
 let value = DEFAULT_THUMBNAIL_LINE_WIDTH;
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 let loaded = false;
 
-function emit() {
-  for (const listener of listeners) listener();
-}
-
 export function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
+  const leave = listeners.subscribe(listener);
   if (!loaded) {
     loaded = true;
     loadThumbnailLineWidth().then(stored => {
       if (stored !== value) {
         value = stored;
-        emit();
+        listeners.notify();
       }
     });
   }
-  return () => {
-    listeners.delete(listener);
-  };
+  return leave;
 }
 
 export function getSnapshot(): number {
@@ -40,7 +35,7 @@ export function getThumbnailLineWidth(): number {
     loadThumbnailLineWidth().then(stored => {
       if (stored !== value) {
         value = stored;
-        emit();
+        listeners.notify();
       }
     });
   }
@@ -51,6 +46,6 @@ export function setThumbnailLineWidth(next: number): void {
   if (!Number.isFinite(next) || next <= 0) return;
   if (value === next) return;
   value = next;
-  emit();
+  listeners.notify();
   saveThumbnailLineWidth(next);
 }
