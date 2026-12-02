@@ -36,7 +36,7 @@ import {
 } from '@/engine/types';
 import { CanvasPaintStampMask, paintTileAlphaAt } from '@/engine/canvasPaint';
 import { pointInClosedPath, svgPathHitsPoint } from '@/engine/compositionPathHitTest';
-import { hiddenGroupIds } from '@/engine/compositionOps';
+import { hiddenGroupIds, hiddenUnder } from '@/engine/compositionOps';
 import { leafHitFrame } from '@/engine/sceneHitFrame';
 import { buildActiveMaskMap, pointVisibleThroughMasks } from '@/engine/compositionMask';
 import { patternSVGView } from '@/engine/patternObjectRender';
@@ -131,8 +131,7 @@ export function buildSceneOcclusion(
     maskMap.size > 0 && !pointVisibleThroughMasks(maskMap, state.groups, node, x, y);
 
   const eligible = (node: { id: string; hidden?: boolean; groupId?: string }): boolean =>
-    !node.hidden
-    && !(node.groupId && hidden.has(node.groupId))
+    !hiddenUnder(node, hidden)
     && !skipIds.has(node.id);
 
   /** The exact world AABB of a leaf drawn through the graph, as the

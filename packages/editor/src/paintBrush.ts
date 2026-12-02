@@ -25,7 +25,7 @@ import { shapePatternGrid } from '@/engine/shapePatternFill';
 import { blendColor, gaussianFalloff } from '@/engine/colorBlend';
 import { brushHitsSegments, pointInClosedPath } from '@/engine/compositionPathHitTest';
 import { arcBoundingBox } from '@/engine/compositionArcHitTest';
-import { type CompItemRef, hiddenGroupIds, lockedGroupIds, lockedUnder } from '@/engine/compositionOps';
+import { type CompItemRef, hiddenGroupIds, hiddenUnder, lockedGroupIds, lockedUnder } from '@/engine/compositionOps';
 import { buildFrameRectMap } from '@/engine/compositionFrame';
 import { lineCharBoxes } from '@/engine/textLayout';
 import {
@@ -975,8 +975,7 @@ function selectedPaintIsland(
   for (let i = state.sceneOrder.length - 1; i >= 0; i--) {
     const p = byId.get(state.sceneOrder[i]);
     if (!p || !filterIds.has(p.id)) continue;
-    if (p.hidden || lockedUnder(p, locked)) continue;
-    if (p.groupId && hidden.has(p.groupId)) continue;
+    if (hiddenUnder(p, hidden) || lockedUnder(p, locked)) continue;
     if (!paintObjectTranslation(p)) continue;
     return p;
   }
@@ -996,8 +995,7 @@ function resolveIslandTargets(
   const graph = graphOf(state);
   const targets: PaintIslandTarget[] = [];
   for (const p of state.paintObjects ?? []) {
-    if (p.hidden || lockedUnder(p, locked)) continue;
-    if (p.groupId && hidden.has(p.groupId)) continue;
+    if (hiddenUnder(p, hidden) || lockedUnder(p, locked)) continue;
     if (filterIds && !filterIds.has(p.id)) continue;
     const d = drawnLeaf(graph, p.id);
     if (!d) continue;
@@ -1303,19 +1301,19 @@ export function paintHiddenIds(state: CompositionState): Set<string> {
   const hidden = hiddenGroupIds(state.groups);
   const ids = new Set<string>();
   for (const svg of state.svgObjects) {
-    if (svg.hidden || (svg.groupId && hidden.has(svg.groupId))) ids.add(svg.id);
+    if (hiddenUnder(svg, hidden)) ids.add(svg.id);
   }
   for (const text of state.texts ?? []) {
-    if (text.hidden || (text.groupId && hidden.has(text.groupId))) ids.add(text.id);
+    if (hiddenUnder(text, hidden)) ids.add(text.id);
   }
   for (const img of state.images ?? []) {
-    if (img.hidden || (img.groupId && hidden.has(img.groupId))) ids.add(img.id);
+    if (hiddenUnder(img, hidden)) ids.add(img.id);
   }
   for (const p of state.patternObjects ?? []) {
-    if (p.hidden || (p.groupId && hidden.has(p.groupId))) ids.add(p.id);
+    if (hiddenUnder(p, hidden)) ids.add(p.id);
   }
   for (const p of state.paintObjects ?? []) {
-    if (p.hidden || (p.groupId && hidden.has(p.groupId))) ids.add(p.id);
+    if (hiddenUnder(p, hidden)) ids.add(p.id);
   }
   return ids;
 }

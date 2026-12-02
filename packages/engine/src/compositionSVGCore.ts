@@ -29,7 +29,7 @@ import { lineStyleOf, lineStyleReachCells } from './lineStyle';
 import { arcBoundingBox } from './compositionArcHitTest';
 import { buildActiveMaskMap, clipRectToNodeMasks } from './compositionMask';
 import { frameGroupIdForNode } from './compositionFrame';
-import { hiddenGroupIds } from './compositionOps';
+import { hiddenGroupIds, hiddenUnder } from './compositionOps';
 import { buildMaskClipDefs, wrapWithMaskClip } from './compositionMaskSVG';
 import { effectiveStrokeMultiplier, normalizeStrokeScale } from './strokeScale';
 import { simplifySVG } from './simplifySVG';
@@ -1280,7 +1280,7 @@ export async function generateCompositionSVGCore(
   // the flag, its members keep their individual settings).
   const hiddenGroups = hiddenGroupIds(input.groups ?? []);
   const shown = (n: { hidden?: boolean; groupId?: string }): boolean =>
-    !n.hidden && !(n.groupId !== undefined && hiddenGroups.has(n.groupId));
+    !hiddenUnder(n, hiddenGroups);
   let figures = input.figures.filter(shown);
   let svgObjects = input.svgObjects.filter(shown);
   let images = input.images.filter(shown);

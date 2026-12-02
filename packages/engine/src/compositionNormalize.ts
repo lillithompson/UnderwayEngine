@@ -12,7 +12,7 @@ import {
 } from './types';
 import { arcBoundingBox } from './compositionArcHitTest';
 import { frameGroupIdForNode } from './compositionFrame';
-import { hiddenGroupIds } from './compositionOps';
+import { hiddenGroupIds, hiddenUnder } from './compositionOps';
 
 /** Canonical canvas axis length in L0 cells. Soft target — the
  *  normalizer aims to fit content into a `[0, CANONICAL_SIZE]` box
@@ -92,12 +92,10 @@ export function computeContentBBox(
   // own `hidden` flag is clear, so it must not drive the anchor either. A
   // hidden FRAME still anchors through its boundary rect (below), so hiding a
   // frame never re-anchors the page.
-  const hiddenGroups = groups ? hiddenGroupIds(groups) : null;
-  const inHiddenGroup = (groupId: string | undefined): boolean =>
-    !!hiddenGroups && groupId !== undefined && hiddenGroups.has(groupId);
+  const hiddenGroups: ReadonlySet<string> = groups ? hiddenGroupIds(groups) : new Set();
 
   for (const f of figures) {
-    if (f.hidden || inHiddenGroup(f.groupId) || frameOf(f.groupId)) continue;
+    if (hiddenUnder(f, hiddenGroups) || frameOf(f.groupId)) continue;
     any = true;
     if (f.cellX < minX) minX = f.cellX;
     if (f.cellY < minY) minY = f.cellY;
@@ -111,7 +109,7 @@ export function computeContentBBox(
     // member is clipped to that boundary, so it can't extend the anchor.
     const inFrame = frameOf(s.groupId);
     const isFrameBoundary = !!inFrame && !!s.isMask;
-    if (!isFrameBoundary && (s.hidden || inHiddenGroup(s.groupId) || inFrame)) continue;
+    if (!isFrameBoundary && (hiddenUnder(s, hiddenGroups) || inFrame)) continue;
     any = true;
     const acc = (bb: { minX: number; minY: number; maxX: number; maxY: number } | null) => {
       if (!bb) return;
@@ -135,7 +133,7 @@ export function computeContentBBox(
 
   if (images) {
     for (const img of images) {
-      if (img.hidden || inHiddenGroup(img.groupId) || frameOf(img.groupId)) continue;
+      if (hiddenUnder(img, hiddenGroups) || frameOf(img.groupId)) continue;
       any = true;
       if (img.cellX < minX) minX = img.cellX;
       if (img.cellY < minY) minY = img.cellY;
@@ -146,7 +144,7 @@ export function computeContentBBox(
 
   if (texts) {
     for (const t of texts) {
-      if (t.hidden || inHiddenGroup(t.groupId) || frameOf(t.groupId)) continue;
+      if (hiddenUnder(t, hiddenGroups) || frameOf(t.groupId)) continue;
       any = true;
       if (t.cellX < minX) minX = t.cellX;
       if (t.cellY < minY) minY = t.cellY;
@@ -157,7 +155,7 @@ export function computeContentBBox(
 
   if (paints) {
     for (const p of paints) {
-      if (p.hidden || inHiddenGroup(p.groupId) || frameOf(p.groupId)) continue;
+      if (hiddenUnder(p, hiddenGroups) || frameOf(p.groupId)) continue;
       any = true;
       if (p.cellX < minX) minX = p.cellX;
       if (p.cellY < minY) minY = p.cellY;
@@ -168,7 +166,7 @@ export function computeContentBBox(
 
   if (patterns) {
     for (const p of patterns) {
-      if (p.hidden || inHiddenGroup(p.groupId) || frameOf(p.groupId)) continue;
+      if (hiddenUnder(p, hiddenGroups) || frameOf(p.groupId)) continue;
       any = true;
       if (p.cellX < minX) minX = p.cellX;
       if (p.cellY < minY) minY = p.cellY;

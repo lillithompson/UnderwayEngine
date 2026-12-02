@@ -164,6 +164,21 @@ export function lockedUnder(
     || (node.groupId !== undefined && lockedGroups.has(node.groupId));
 }
 
+/** A leaf's EFFECTIVE visibility, as {@link isItemHidden} reads it, against a
+ *  set from {@link hiddenGroupIds}: its own `hidden` flag, or a hide
+ *  inherited from a group above it. The twin of {@link lockedUnder}, and
+ *  the one form of the rule the export, the page's anchor, the paint
+ *  brush and the occlusion pass ask over many leaves — so what is drawn,
+ *  what anchors the page and what a stroke may touch never disagree on
+ *  what is hidden (DrawBots report 5d7dfe1d). */
+export function hiddenUnder(
+  node: { hidden?: boolean; groupId?: string },
+  hiddenGroups: ReadonlySet<string>,
+): boolean {
+  return (node.hidden ?? false)
+    || (node.groupId !== undefined && hiddenGroups.has(node.groupId));
+}
+
 /** True when `groupId` OR any of its ancestor groups is hidden. Passing a
  *  leaf's `groupId` answers "is this leaf inside a hidden group subtree?";
  *  passing a frame's own id answers "is this frame effectively hidden?"

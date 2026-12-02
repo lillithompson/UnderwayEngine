@@ -15,7 +15,7 @@ import {
   CompItemRef, GroupHiddenToggle, allDescendantMemberIds, computeGroupHiddenToggle,
   descendantGroupIds, findItem, findRootGroupId, getItemGroupId, groupAncestorChain,
   hiddenGroupIds, isGroupChainHidden, isGroupChainLocked, isGroupHidden, isGroupLocked,
-  isItemHidden, isItemLocked, lockedGroupIds, lockedUnder,
+  hiddenUnder, isItemHidden, isItemLocked, lockedGroupIds, lockedUnder,
 } from './compositionNodeLookup';
 import {
   clonePathSegment, offsetPathSegment, safeMapSegments, safeMapSubpaths,
@@ -34,7 +34,7 @@ export type { CompItemRef, GroupHiddenToggle };
 export { computeSVGBbox } from './sceneGraph';
 export {
   allDescendantMemberIds, computeGroupHiddenToggle, descendantGroupIds, findItem,
-  findRootGroupId, getItemGroupId, groupAncestorChain, hiddenGroupIds,
+  findRootGroupId, getItemGroupId, groupAncestorChain, hiddenGroupIds, hiddenUnder,
   isGroupChainHidden, isGroupChainLocked, isGroupHidden, isGroupLocked, isItemHidden,
   isItemLocked, lockedGroupIds, lockedUnder,
 };
