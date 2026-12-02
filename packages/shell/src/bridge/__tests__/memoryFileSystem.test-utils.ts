@@ -3,8 +3,9 @@
 // an app's own stores call, over one Map, so a suite can run a native
 // store as a device runs it — launch after launch, the disk as the last
 // one left it — and say exactly which files stand at the end. DrawBots'
-// home pictures and opening cover are tested over it as well as the
-// shell's own writes, so there is one stand-in for the device's disk.
+// home pictures, opening cover and the demos a build ships are tested over
+// it as well as the shell's own writes, so there is one stand-in for the
+// device's disk.
 //
 // A suite installs it in place of the module (the jest config maps
 // `expo-file-system` to an empty shim, to be replaced like this):
@@ -12,7 +13,14 @@
 //   jest.mock('expo-file-system', () =>
 //     require('@/native-shell/bridge/__tests__/memoryFileSystem.test-utils').memoryFileSystem());
 //
-// and reads and steers the disk through {@link memoryDisk}.
+// and reads and steers the disk through {@link memoryDisk}. A suite that
+// resets its modules to launch the app again builds the module once and
+// hands that to the mock, so every launch reads the one disk the suite
+// steers (a factory that requires this file would get a fresh, empty one
+// after each reset):
+//
+//   const mockFileSystem = memoryFileSystem();
+//   jest.mock('expo-file-system', () => mockFileSystem);
 
 interface MemoryDisk {
   /** Every file there is: its URI → the base64 last written to it. */
@@ -33,6 +41,9 @@ export const memoryDisk: MemoryDisk = {
 export const MEMORY_DOCUMENTS = 'file:///app/Documents';
 /** …and its cache directory. */
 export const MEMORY_CACHE = 'file:///app/Caches';
+/** …and where the app itself is installed: the files a build ships, which
+ *  a suite puts in {@link memoryDisk}'s `files` as a new build would. */
+export const MEMORY_BUNDLE = 'file:///app/Bundle';
 
 /** An empty, healthy disk. */
 export function resetMemoryDisk(): void {
@@ -179,6 +190,9 @@ export function memoryFileSystem(): Record<string, unknown> {
       },
       get cache(): Directory {
         return new Directory(MEMORY_CACHE);
+      },
+      get bundle(): Directory {
+        return new Directory(MEMORY_BUNDLE);
       },
     },
   };

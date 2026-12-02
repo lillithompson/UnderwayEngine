@@ -3,7 +3,9 @@ import {
   ensureDecodeLevel, peekDecodeLevel, purgeDecodeLevels, setDrawnDecodeLevels,
 } from '../imageDecodeLevels';
 import { perfDelta } from '../debug/perfCounters';
-import { installLevelFakes, type LevelFakeUrls, removeLevelFakes } from './imageDecodeLevels.test-utils';
+import {
+  installDecoderFakes, installLevelFakes, type LevelFakeUrls, removeLevelFakes,
+} from './imageDecodeLevels.test-utils';
 
 // What the compositor allocates for a drawn photo is width × height × 4 off
 // the SOURCE's pixels, not the box it is drawn in. The display copy is
@@ -102,19 +104,9 @@ describe('the level cache', () => {
 
   it('asks the decoder for the level\'s size, not the source\'s', async () => {
     // A decoder that honours resizeWidth/resizeHeight, which every modern
-    // WebKit does — the fake above deliberately ignores them to exercise the
-    // fallback, so this installs its own.
-    const g = globalThis as Record<string, unknown>;
-    g.createImageBitmap = async (src: unknown, opts?: { resizeWidth?: number; resizeHeight?: number }) => {
-      if (opts?.resizeWidth && opts?.resizeHeight) {
-        return { width: opts.resizeWidth, height: opts.resizeHeight, close: () => {} };
-      }
-      const c = src as { width?: number; height?: number };
-      if (typeof c.width === 'number' && !(src instanceof Blob)) {
-        return { width: c.width, height: c.height, close: () => {} };
-      }
-      return { width: 2048, height: 1024, close: () => {} };
-    };
+    // WebKit does — the level fakes deliberately ignore them to exercise the
+    // fallback, so this asks the shared fakes for one that does.
+    installDecoderFakes({ width: 2048, height: 1024, honourResize: true, urls });
 
     const { counters } = await perfDelta(
       () => ensureDecodeLevel('imgblob_big', 256, jpegHeader(2048, 1024), 'image/jpeg'),
