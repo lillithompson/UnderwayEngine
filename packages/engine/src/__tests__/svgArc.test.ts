@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { svgArcCentre, svgArcPieces, svgArcPoint, svgArcToCubics, SvgArcCentre } from '../svgArc';
+import { mulberry32 } from '../seededRandom';
 import { packageSourcesWhere } from './sourceFiles.test-utils';
 
 // The engine's one conversion of an SVG arc from the endpoints it is written
@@ -16,17 +17,6 @@ function ellipseRadius(a: SvgArcCentre, x: number, y: number): number {
   const dx = x - a.cx, dy = y - a.cy;
   const u = a.cosPhi * dx + a.sinPhi * dy, v = -a.sinPhi * dx + a.cosPhi * dy;
   return Math.hypot(u / a.rx, v / a.ry);
-}
-
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 describe('svgArcCentre', () => {
@@ -93,7 +83,7 @@ describe('svgArcCentre', () => {
     // To within the acos the spec takes its angles with, which near a half
     // turn holds them to about 1e-8 rad: the readers end each arc on its own
     // ends, never on these.
-    const r = rng(1);
+    const r = mulberry32(1);
     for (let i = 0; i < 200; i++) {
       const x1 = r() * 200 - 100, y1 = r() * 200 - 100, x2 = r() * 200 - 100, y2 = r() * 200 - 100;
       const a = arc(x1, y1, 1 + r() * 150, 1 + r() * 150, r() * 360 - 180, r() < 0.5, r() < 0.5, x2, y2);
@@ -140,7 +130,7 @@ describe('svgArcToCubics', () => {
   });
 
   test('every cubic stays on the ellipse within 0.03% of its radii, and the pieces join', () => {
-    const r = rng(2);
+    const r = mulberry32(2);
     for (let i = 0; i < 300; i++) {
       const x1 = r() * 200 - 100, y1 = r() * 200 - 100, x2 = r() * 200 - 100, y2 = r() * 200 - 100;
       const args = [x1, y1, 1 + r() * 150, 1 + r() * 150, r() * 360 - 180, r() < 0.5, r() < 0.5, x2, y2] as const;

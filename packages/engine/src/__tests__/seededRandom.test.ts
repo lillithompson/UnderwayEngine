@@ -1,4 +1,5 @@
 import { FNV1A32_OFFSET_BASIS, fnv1a32, mulberry32, mulberry32At, seededShuffle } from '../seededRandom';
+import { packageSourcesWhere } from './sourceFiles.test-utils';
 
 // The deterministic PRNG primitives (seededRandom.ts). They had no suite in
 // either app that carried a copy of them — their behaviour was covered only
@@ -135,5 +136,18 @@ describe('seededShuffle', () => {
   it('handles the empty and single-item cases', () => {
     expect(seededShuffle([], 1)).toEqual([]);
     expect(seededShuffle(['only'], 1)).toEqual(['only']);
+  });
+});
+
+describe('mulberry32 has one home', () => {
+  // A suite that wants seeded numbers draws them from mulberry32 here, not
+  // from a copy of it: a seeded oracle that drifted from the real generator
+  // would test something else (DrawBots report 2cabde78, which found
+  // svgArc's suite writing its own). Its first mixing step, whatever its
+  // variables are named, is what any copy writes.
+  const MIX = /Math\.imul\(\s*\w+\s*\^\s*\(\s*\w+\s*>>>\s*15\s*\)\s*,\s*\w+\s*\|\s*1\s*\)/;
+
+  it('no package source, the test side included, writes it but seededRandom.ts', () => {
+    expect(packageSourcesWhere((src) => MIX.test(src), { tests: true })).toEqual(['engine/src/seededRandom.ts']);
   });
 });
