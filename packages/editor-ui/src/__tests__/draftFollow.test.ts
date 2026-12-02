@@ -7,6 +7,7 @@ import type { BorderModel, OpacityModel, TintModel } from '../adapter';
 import { followDraft, followedSig } from '../logic/draftFollow';
 import { DEFAULT_TINT_MODEL } from '../logic/tint';
 import { useFollowDraft } from '../components/useFollowDraft';
+import { INK, stroke } from './borderModel.test-utils';
 import { runHook } from './hookRunner.test-utils';
 
 // A drafted page follows its object (DrawBots report bb01ecb3): drag an
@@ -21,11 +22,7 @@ import { runHook } from './hookRunner.test-utils';
 // follow sets that state, and the runner renders again for it before the
 // page is read.
 
-const INK = { r: 40, g: 40, b: 40 };
 const RED = { r: 200, g: 0, b: 0 };
-const stroke = (width: number, dash = 0, color = INK): BorderModel => ({
-  width, position: 'center', dash, color,
-});
 const KEEP_COLOR = ['color'] as const;
 const KEEP_OPACITY = ['fade', 'fadeColor', 'fadeInk'] as const;
 

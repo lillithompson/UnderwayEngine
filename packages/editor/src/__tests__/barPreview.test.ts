@@ -22,12 +22,13 @@
 jest.mock('react', () => jest.requireActual('@/editor-ui/__tests__/hookRunner.test-utils').fakeReact());
 
 import type {
-  BorderModel, FramingModel, ShadowModel, TextStyleModel, TintModel,
+  FramingModel, ShadowModel, TextStyleModel, TintModel,
 } from '@/editor-ui/adapter';
+import { INK, stroke } from '@/editor-ui/__tests__/borderModel.test-utils';
 import { runHook } from '@/editor-ui/__tests__/hookRunner.test-utils';
 import { DEFAULT_TINT_MODEL } from '@/editor-ui/logic/tint';
 import { findItem } from '@/engine/compositionOps';
-import type { CompositionState, RGBColor } from '@/engine/types';
+import type { CompositionState } from '@/engine/types';
 import { makeBlankComposition } from '../blankComposition';
 import {
   buildPlaceShape, commitEntry, createEditorSession, select, undo,
@@ -42,7 +43,6 @@ import { useStrokeBar } from '../useStrokeBar';
 import { makeImage, makeScaffoldState, makeText } from './test-utils';
 
 type S = EditorSession;
-const INK: RGBColor = { r: 40, g: 40, b: 40 };
 
 /** A shell's three writers over one session ref, each call logged. */
 function makeHost(start: S, withPreview: boolean) {
@@ -103,7 +103,6 @@ const fontCommit = (p: Props) => useDefaultFontCommit({
   setDefaultFontId: jest.fn(), textStyleBaseRef: { current: null },
 });
 
-const stroke = (width: number, dash = 0): BorderModel => ({ width, position: 'center', dash, color: INK });
 const shadow = (blur: number): ShadowModel => ({
   dx: 0.5, dy: 0.5, blur, spread: 0, color: { r: 0, g: 0, b: 0 }, opacity: 0.5,
 });

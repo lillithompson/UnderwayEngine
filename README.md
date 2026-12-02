@@ -63,6 +63,7 @@ next free one here:
 - A composition suite builds its page from `packages/engine/src/__tests__/compositionPage.test-utils.ts` (a line, a text, an image, an upright group and the state around them), varying it by override, not by a copy of its own.
 - A test of a picture drawn through the image pool, in the engine or in an app, fakes the browser's `<img>` with `packages/engine/src/__tests__/lazyImage.test-utils.ts`, which decodes lazily as WebKit's does.
 - A test that runs a hook, in the engine or in an app, mocks `react` with `packages/editor-ui/src/__tests__/hookRunner.test-utils.ts` (`fakeReact`, driven by `runHook`: the hook rules as React documents them, with no renderer), adding only what its module reaches for beyond the hooks; `hookRunner.test.ts` beside it pins the runner's rules and refuses a suite in the packages that writes a fake React of its own.
+- A suite that drags or compares a Border or Stroke page's model builds it with `packages/editor-ui/src/__tests__/borderModel.test-utils.ts` (`stroke`, in its `INK`), not with a builder of its own.
 - Grid levels: layers/textures exist for L0–L4 only (`MAX_LAYER_LEVEL`); levels 5–6 are composition-editor snap levels.
 - Consumers import via workspace/`file:` deps for now; no npm publishing until a second project actually consumes it.
 
