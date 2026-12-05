@@ -6,7 +6,7 @@
  * not yet pushed — the checks (G1), ONE independent review of the whole
  * unpushed range as a combined diff (G2), then the push, stopping at the
  * first thing that fails. Agents commit on `main` and never push; the owner
- * runs this through the `/ship` skill (tooling/skills/ship.md) when enough
+ * runs this through the `/uw-ship` skill (tooling/skills/ship.md) when enough
  * has accrued. Shared by every project that vendors the engine; the
  * project's own values come from its underway.config.json (tooling/config.js).
  *
@@ -310,7 +310,7 @@ function ship(argv) {
     }
   }
 
-  // The round cap, machine-enforced. It was prose in the `/ship` skill, which
+  // The round cap, machine-enforced. It was prose in the `/uw-ship` skill, which
   // is a gate only while a person is reading it; a loop driving the pass will
   // go round forever on a finding it cannot fix. Refusing BEFORE the reviewer
   // starts also saves the round's cost.

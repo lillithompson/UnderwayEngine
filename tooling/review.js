@@ -36,14 +36,14 @@
  *
  * The unit of review is a RANGE of commits judged as one combined diff:
  * agents commit on `main` without pushing, and the owner's review pass
- * (`/ship`, tooling/ship.js) reviews everything unpushed in one session. A
+ * (`/uw-ship`, tooling/ship.js) reviews everything unpushed in one session. A
  * single commit is a one-commit range.
  *
  * The pre-push hook (.githooks/pre-push) runs `check --pre-push`: it never
  * starts a review itself, it only refuses an AGENT's push whose commits have
  * no passing review — of the pushed range as a whole, or of every commit in
  * it one by one. The owner pushing by hand is never stopped (`agentPush`);
- * `/ship` is how the owner pushes reviewed. Three things clear a range, and
+ * `/uw-ship` is how the owner pushes reviewed. Three things clear a range, and
  * they are reported under three different names because they are not the
  * same act: a PASS, an owner ACCEPT (`accept`, from a terminal, which needs
  * no review to exist), and an agent OVERRIDE (`override`, which needs a
@@ -1017,7 +1017,7 @@ function cmdCheck(argv) {
   if (rows.every((row) => row.state)) return 0;
   console.error(`Independent review gate: no passing review for what is being pushed (${path.dirname(selfPath())}/gates.md):`);
   for (const { r, state } of rows) printState(r, state);
-  console.error('\nRun the review pass (`/ship`, or `npm run ship`), fix what it finds, and push again.');
+  console.error('\nRun the review pass (`/uw-ship`, or `npm run ship`), fix what it finds, and push again.');
   console.error(`The owner can clear a range by hand: node ${selfPath()} accept <base>..<tip> <reason>`);
   return 1;
 }

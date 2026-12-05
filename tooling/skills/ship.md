@@ -1,7 +1,7 @@
 # Review and push everything unpushed
 
-This is the shared text of every project's `/ship` skill; the project's
-`.claude/skills/ship/SKILL.md` is a stub that points here. Run it only
+This is the shared text of every project's `/uw-ship` skill; the project's
+`.claude/skills/uw-ship/SKILL.md` is a stub that points here. Run it only
 when the user asks — or, for work the owner has granted an AUTONOMOUS pass
 for, as often as the loop needs ("An autonomous pass", below).
 

@@ -4,7 +4,7 @@ Every commit that reaches a project's `origin/main` has passed these. They
 exist because most of this code is written by agents working straight on
 `main`, and an agent reviewing its own work agrees with itself. Agents
 commit and never push; the gates run once, over everything unpushed, when
-the owner runs the review pass (`/ship`, see "Shipping"). Adapted from the
+the owner runs the review pass (`/uw-ship`, see "Shipping"). Adapted from the
 4S project's gates (github.com/dreel/4s, `docs/gates.md`), cut down for
 private, single-owner repositories: there are no PRs, no outside
 contributors and no RFCs, so the gate sits at the commit and the push, not
@@ -133,7 +133,7 @@ checked out, and otherwise execs `tooling/review.js check --pre-push`).
 It gates **agents' pushes only**: a push from a shell that is not an
 agent's (`agentPush` in `tooling/review.js`: neither `CLAUDECODE` nor
 `AI_AGENT` is set) goes through unchecked, because the owner may push by
-hand whenever they choose, and `/ship` is the owner's way to push
+hand whenever they choose, and `/uw-ship` is the owner's way to push
 reviewed. For an agent's push it starts no review; it refuses the push
 unless the pushed range has a pass as a whole, or every commit in it
 that needs a review has one of its own (so per-commit records and
@@ -190,8 +190,8 @@ Agents commit on `main` and **never push** — unless the owner has granted
 an autonomous pass for a named piece of work, which is the one exception
 and is described in `CLAUDE.shared.md` and recorded with the work.
 Otherwise changes accrue locally until
-the owner runs the review pass: the `/ship` skill (the project's stub in
-`.claude/skills/ship/SKILL.md`, which follows `tooling/skills/ship.md`),
+the owner runs the review pass: the `/uw-ship` skill (the project's stub in
+`.claude/skills/uw-ship/SKILL.md`, which follows `tooling/skills/ship.md`),
 which drives `npm run ship` (`tooling/ship.js`) to a push and takes the
 review's feedback. `ship` runs G1, then G2 over everything unpushed, then
 `git push --recurse-submodules=on-demand origin main`, stopping at the

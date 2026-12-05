@@ -15,7 +15,7 @@
  *                                  the name given (or the repository's
  *                                  directory name) — only if absent
  *   .githooks/pre-push             the hook (tooling/pre-push), executable
- *   .claude/skills/ship/SKILL.md   a stub that follows tooling/skills/ship.md
+ *   .claude/skills/uw-ship/SKILL.md   a stub that follows tooling/skills/ship.md
  *   .claude/skills/build-ux-flow/SKILL.md   a stub that follows
  *                                  tooling/skills/build-ux-flow.md
  *   .github/workflows/submodule-pointer-check.yml
@@ -45,7 +45,7 @@ const SCRIPTS = {
 const HOOKS_PATH = 'git config core.hooksPath .githooks || true';
 
 const SKILL_STUB = `---
-name: ship
+name: uw-ship
 description: The review pass — run the checks and one independent review over every unpushed commit on main, fix what the review finds in new commits on top, and push. Only when the user asks to run it.
 disable-model-invocation: true
 ---
@@ -120,7 +120,7 @@ function init(argv, dir = root()) {
   // (`<name>-reviews`) unless the project sets one.
   put(dir, CONFIG_FILE, `${JSON.stringify({ ...example, name }, null, 2)}\n`, { keep: true });
   put(dir, '.githooks/pre-push', fs.readFileSync(path.join(__dirname, 'pre-push'), 'utf8'), { mode: 0o755 });
-  put(dir, '.claude/skills/ship/SKILL.md', SKILL_STUB);
+  put(dir, '.claude/skills/uw-ship/SKILL.md', SKILL_STUB);
   put(dir, '.claude/skills/build-ux-flow/SKILL.md', UX_FLOW_STUB);
   put(dir, '.github/workflows/submodule-pointer-check.yml',
     fs.readFileSync(path.join(__dirname, 'workflows', 'submodule-pointer-check.yml'), 'utf8'));

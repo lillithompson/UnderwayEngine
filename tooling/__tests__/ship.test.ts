@@ -422,7 +422,7 @@ describe('ship.js in a scratch repository', () => {
     });
   });
 
-  // The round cap, machine-enforced (ROUND_CAP). It was prose in the /ship
+  // The round cap, machine-enforced (ROUND_CAP). It was prose in the /uw-ship
   // skill, which is a gate only while a person is reading it.
   describe('the round cap', () => {
     const recordFor = (spec: string) => execFileSync('node', ['-e',

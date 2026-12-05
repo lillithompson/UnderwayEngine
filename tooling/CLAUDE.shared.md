@@ -18,7 +18,7 @@ repository unless the user asks for one.
 **Every finished change is committed, never pushed**: commit it on the
 current branch (one change per commit, staging only the files it touched —
 never `git add -A`, never someone else's uncommitted work) and stop there.
-Changes accrue locally; the owner runs the review pass, the `/ship` skill,
+Changes accrue locally; the owner runs the review pass, the `/uw-ship` skill,
 which reviews and pushes everything unpushed at once — see "Independent
 review and shipping" below.
 
@@ -57,7 +57,7 @@ Correct order, every time you touch the submodule:
    there, do not `git add` it from the parent.
 2. **Then commit the parent pointer.** `cd` back, `git add
    vendor/UnderwayEngine`, commit. Do not push either repository: the
-   review pass (`/ship`) pushes both, the submodule first (`git push
+   review pass (`/uw-ship`) pushes both, the submodule first (`git push
    --recurse-submodules=on-demand` pushes the submodule commits the pointer
    needs, and aborts the parent push if it can't). `ship` refuses a
    pointer whose submodule commit is not on the submodule's `main`, so a
@@ -141,7 +141,7 @@ submodule. Commit on the current branch, run `npm test` (and `npm run
 typecheck`), and stop: unpushed commits on local `main` are the queue.
 The pre-push gate holds agents to this (it refuses an unreviewed push from
 an agent's shell); the owner pushing by hand is never stopped by it —
-`/ship` is how the owner pushes reviewed, not the only way they may push.
+`/uw-ship` is how the owner pushes reviewed, not the only way they may push.
 
 **Unless the owner has granted an AUTONOMOUS PASS for a named piece of
 work**, which is the one exception and is granted per piece of work, never
@@ -177,8 +177,8 @@ it moves who presses the button, not what the button checks:
 Which work has a grant is recorded with the work — for the shared editor's
 consolidation, `docs/shared-editor.md` §5.
 
-**The review pass is the `/ship` skill** (the project's
-`.claude/skills/ship/SKILL.md`, which follows
+**The review pass is the `/uw-ship` skill** (the project's
+`.claude/skills/uw-ship/SKILL.md`, which follows
 `vendor/UnderwayEngine/tooling/skills/ship.md`), run when the owner asks.
 It runs `npm run ship` (`vendor/UnderwayEngine/tooling/ship.js`): `npm
 test`, `npm run typecheck`, `npm run check:doc-paths` (and `npm run

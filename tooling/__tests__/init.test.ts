@@ -64,7 +64,7 @@ describe('init', () => {
       expect(hook.split(`${TOOLING}/review.js`).length - 1).toBe(1);
       expect(hook).toContain('exec node "$gate" check --pre-push "$1"');
       expect(hook).toContain('git submodule update --init');
-      expect(readFileSync(join(dir, '.claude', 'skills', 'ship', 'SKILL.md'), 'utf8')).toContain(`${TOOLING}/skills/ship.md`);
+      expect(readFileSync(join(dir, '.claude', 'skills', 'uw-ship', 'SKILL.md'), 'utf8')).toContain(`${TOOLING}/skills/ship.md`);
       expect(readFileSync(join(dir, '.claude', 'skills', 'build-ux-flow', 'SKILL.md'), 'utf8')).toContain(`${TOOLING}/skills/build-ux-flow.md`);
       expect(existsSync(join(dir, '.github', 'workflows', 'submodule-pointer-check.yml'))).toBe(true);
       expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts.ship).toBe(SCRIPTS.ship);

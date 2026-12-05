@@ -31,7 +31,7 @@ describe('needsReview', () => {
   });
 
   it('always reviews the rules and the gate itself', () => {
-    for (const p of ['CLAUDE.md', '.claude/skills/ship/SKILL.md', 'docs/review/project-rules.md', 'underway.config.json', '.githooks/pre-push', '.github/workflows/checks.yml']) {
+    for (const p of ['CLAUDE.md', '.claude/skills/uw-ship/SKILL.md', 'docs/review/project-rules.md', 'underway.config.json', '.githooks/pre-push', '.github/workflows/checks.yml']) {
       expect(needsReview([file(p)], SHARED).needed).toBe(true);
     }
   });

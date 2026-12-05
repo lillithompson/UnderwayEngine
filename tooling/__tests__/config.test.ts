@@ -39,7 +39,7 @@ describe('loadConfig', () => {
     const shared = loadConfig(dir).alwaysReview;
     for (const p of [
       'web/store/entryStore.ts', 'backend/src/validation.ts', 'web/editor/EditorShell.tsx', 'web/editor/editorSession.ts',
-      'vendor/UnderwayEngine', 'CLAUDE.md', '.claude/skills/ship/SKILL.md', '.github/workflows/x.yml', '.githooks/pre-push',
+      'vendor/UnderwayEngine', 'CLAUDE.md', '.claude/skills/uw-ship/SKILL.md', '.github/workflows/x.yml', '.githooks/pre-push',
       'docs/review/project-rules.md', CONFIG_FILE, 'jest.config.js', 'package.json',
     ]) {
       expect([p, matches(shared, p)]).toEqual([p, true]);

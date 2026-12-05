@@ -18,7 +18,7 @@ none. That is what this replaces.
 | `config.js` | Reads the project's `underway.config.json`; the defaults |
 | `reviewer.md` | The shared reviewer brief; the project's checks are spliced in under "Project rules" |
 | `gates.md` | What the gates are and why |
-| `skills/ship.md` | The `/ship` skill's text; the project's `.claude/skills/ship/SKILL.md` points here |
+| `skills/ship.md` | The `/uw-ship` skill's text; the project's `.claude/skills/uw-ship/SKILL.md` points here |
 | `skills/build-ux-flow.md` | The `/build-ux-flow` skill's text; the project's `.claude/skills/build-ux-flow/SKILL.md` points here |
 | `case_studies/` | What that skill films and builds with: `harness.js` (`createHarness`, headless Chrome over a web build: a phone or an iPad, touched and turnable (`rotate`), or a laptop's or an ultrawide monitor's window, moused, and resizable mid-flow — `DEVICES`; the installed Google Chrome on a Mac, Windows or Linux, or `CAPTURE_CHROME` — `chromePath`), `sheet.js` (contact sheet), `build-writeup.js` and `writeup.template.html` (the published page), `compare-pdf.js` (a flow filmed on several screens at once, side by side in a PDF, a page a state), `jpegs.js` (frames made JPEGs through Chrome, for both), `paths.js` (where the output goes) |
 | `engine-module.js` | `engineModule(name)`: an engine module (`packages/engine/src/<name>.ts`) compiled to CommonJS and run, for plain-node scripts that should read with the app's code rather than a copy of it — the case studies' frame sizes (`imageHeaderSize.ts`' `pngHeaderSize`), and a project's own scripts. Needs the project's `typescript` dev dependency; serves only imports of engine siblings (`./name`) |
@@ -40,7 +40,7 @@ It writes (and keeps in step, run it again any time):
 
 - `underway.config.json` — only if absent; edit it (below);
 - `.githooks/pre-push` — the hook (executable);
-- `.claude/skills/ship/SKILL.md` — a stub that follows `skills/ship.md`;
+- `.claude/skills/uw-ship/SKILL.md` — a stub that follows `skills/ship.md`;
 - `.claude/skills/build-ux-flow/SKILL.md` — a stub that follows
   `skills/build-ux-flow.md`;
 - `.github/workflows/submodule-pointer-check.yml`;
