@@ -66,6 +66,20 @@ and a later one fixed is not a finding; scope is still judged per commit.
   context and removals collapsed as a copy's are, and left out of both
   halves of the diff. The engine's lockfile is left out of the appended
   diff as the project's is. What is hashed is still the full diff.
+- **Long path lists.** Copies and moves come out of a diff by naming each
+  one to git as an exclusion, and a range that adds a whole copied tree has
+  more of them than a command line holds: Windows stops at 32,767
+  characters, and a new app's first range named 74,000, so no review of it
+  could start there. Past a fixed budget, the same on every platform,
+  `review.js` asks for the same diff the other way round, by naming the
+  paths that changed and are not left out (`diffPathspec`), in the
+  project's half and in the engine's. It first checks that git reads those
+  names back as the paths it listed, and keeps the exclusions when it does
+  not. A range too wide to name either way is refused with a message that
+  says so (`ship` reports a review that could not run); it is never
+  reviewed with part of its diff quietly missing. An exclusion also leaves
+  out anything that changed beneath its path, in both forms: such a path is
+  still in the list of changed files.
 - It starts `claude -p` on **Opus** (`REVIEW_MODEL` overrides) in restricted
   mode: read, grep and glob only, no settings, no MCP, no skills, no
   session. Variables that tie a process to the calling Claude Code session

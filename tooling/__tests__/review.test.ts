@@ -7,6 +7,7 @@
 const {
   needsReview, parseNumstat, parseReview, lastField, prePushRanges, pushRevLists, agentPush, LINE_THRESHOLD,
   collapseRemovals, classifyCopies, parseLsTree, spliceAddendum, PROJECT_RULES,
+  diffPathspec, PATH_ARG_BUDGET,
 } = require('../review.js');
 const { loadConfig } = require('../config.js');
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -112,6 +113,68 @@ describe('classifyCopies', () => {
     const { unchanged, changed } = classifyCopies(['same.ts', 'edited.ts', 'later.ts', 'new.ts'], tip, [a, b]);
     expect(unchanged.map((f: { path: string; source: { name: string } }) => [f.path, f.source.name])).toEqual([['same.ts', 'A'], ['later.ts', 'B']]);
     expect(changed.map((f: { path: string; source: { name: string } }) => [f.path, f.source.name])).toEqual([['edited.ts', 'A']]);
+  });
+});
+
+describe('diffPathspec (a diff’s paths, said so they fit a command line)', () => {
+  const LOCK = [':(exclude)package-lock.json'];
+  const never = (): string[] => {
+    throw new Error('the short form does not ask what changed');
+  };
+  const copies = Array.from({ length: 50 }, (_, i) => `copied/${i}.ts`);
+
+  it('names the exclusions one by one while that fits, without asking what changed', () => {
+    expect(diffPathspec(LOCK, [], never)).toEqual({ args: ['.', ':(exclude)package-lock.json'], named: null });
+    expect(diffPathspec(LOCK, ['a b.ts', 'web/c.ts'], never)).toEqual({
+      args: ['.', ':(exclude)package-lock.json', ':(exclude,literal)a b.ts', ':(exclude,literal)web/c.ts'],
+      named: null,
+    });
+  });
+
+  it('names what changed and is kept instead, when the exclusions are too long to say', () => {
+    const changed = () => [...copies, 'web/own.ts', 'docs/plan.md'];
+    expect(diffPathspec(LOCK, copies, changed, 200)).toEqual({
+      args: [':(literal)web/own.ts', ':(literal)docs/plan.md', ':(exclude)package-lock.json'],
+      named: ['web/own.ts', 'docs/plan.md'],
+    });
+  });
+
+  // A path names everything under it: a kept file the range turned into a
+  // directory would bring the copies inside it back.
+  it('still excludes by name a copy that lies under a kept path', () => {
+    const changed = () => [...copies, 'web/thing', 'web/thing/copy.ts', 'web/thing/own.ts'];
+    expect(diffPathspec(LOCK, [...copies, 'web/thing/copy.ts'], changed, 300).args).toEqual([
+      ':(literal)web/thing', ':(literal)web/thing/own.ts', ':(exclude)package-lock.json', ':(exclude,literal)web/thing/copy.ts',
+    ]);
+  });
+
+  // The other direction: an exclusion leaves out what changed beneath its
+  // path too (a copy that is a file where the project had a directory), and
+  // the long form must not bring that back by naming it.
+  it('does not name a path that changed beneath an excluded one', () => {
+    const changed = () => [...copies, 'web/widget', 'web/widget/kernel.ts', 'web/widgets.ts', 'web/own.ts'];
+    expect(diffPathspec(LOCK, [...copies, 'web/widget'], changed, 300)).toEqual({
+      args: [':(literal)web/widgets.ts', ':(literal)web/own.ts', ':(exclude)package-lock.json'],
+      named: ['web/widgets.ts', 'web/own.ts'],
+    });
+  });
+
+  it('has no arguments when everything that changed is excluded: there is no diff to ask for', () => {
+    expect(diffPathspec(LOCK, copies, () => copies, 200)).toEqual({ args: null, named: [] });
+  });
+
+  it('falls back to the short form when neither fits, so the platform decides', () => {
+    const kept = Array.from({ length: 50 }, (_, i) => `web/own-${i}.ts`);
+    const { args, named } = diffPathspec(LOCK, copies, () => [...copies, ...kept], 200);
+    expect(args[0]).toBe('.');
+    expect(args).toHaveLength(2 + copies.length);
+    expect(named).toBeNull();
+  });
+
+  // Windows refuses a command line past 32,767 characters; the rest of the
+  // command (git, the two commits, the flags) needs its share of that.
+  it('budgets under what Windows takes on a command line', () => {
+    expect(PATH_ARG_BUDGET).toBeLessThanOrEqual(32767 - 1000);
   });
 });
 
@@ -522,6 +585,144 @@ describe('review.js check in a scratch repository', () => {
     expect(full).not.toContain('### Copied');
     expect(full).toContain('+export const same = 1;');
   });
+
+  // diffPathspec's two forms are one selection said two ways: the diff a
+  // range gets must not depend on which of them fits the command line.
+  it('gets the same diff from the long form of the pathspec as from the short one', () => {
+    const write = (p: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+      fs.writeFileSync(path.join(dir, p), text);
+    };
+    const body = (tag: string) => `${Array.from({ length: 12 }, (_, i) => `${tag} line ${i}`).join('\n')}\n`;
+    write('web/old-name.ts', body('moved'));
+    write('web/edited.ts', body('edited'));
+    write('web/dropped.ts', body('dropped'));
+    write('web/thing', 'a file here, a directory later\n');
+    write('web/widget/kernel.ts', body('a directory here, a copied file later'));
+    write('package-lock.json', '{}\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'before');
+    const from = git('rev-parse', 'HEAD');
+
+    fs.renameSync(path.join(dir, 'web', 'old-name.ts'), path.join(dir, 'web', 'new-name.ts'));
+    fs.appendFileSync(path.join(dir, 'web', 'new-name.ts'), 'and one more\n');
+    fs.appendFileSync(path.join(dir, 'web', 'edited.ts'), 'edited here\n');
+    fs.rmSync(path.join(dir, 'web', 'dropped.ts'));
+    fs.rmSync(path.join(dir, 'web', 'thing'));
+    write('web/thing/own.ts', 'own\n');
+    write('web/thing/copy.ts', 'copy\n');
+    fs.rmSync(path.join(dir, 'web', 'widget'), { recursive: true });
+    write('web/widget', 'a copy, where a directory was\n');
+    write('package-lock.json', '{"changed":true}\n');
+    const copies = Array.from({ length: 30 }, (_, i) => `copied/file-${i}.ts`);
+    copies.forEach((p) => write(p, `${p}\n`));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'after');
+    const to = git('rev-parse', 'HEAD');
+
+    const fixed = [':(exclude)package-lock.json'];
+    const exclude = [...copies, 'web/thing/copy.ts', 'web/widget'];
+    const raw = (...args: string[]): string => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8' });
+    const changed = () => raw('diff', '--name-only', '--no-renames', '-z', from, to, '--', '.', ...fixed).split('\0').filter(Boolean);
+    const short: string[] = diffPathspec(fixed, exclude, changed).args;
+    const { args: long, named }: { args: string[]; named: string[] } = diffPathspec(fixed, exclude, changed, 600);
+    expect(short[0]).toBe('.');
+    expect(long).not.toContain('.');
+    // What rangePathspec checks before it trusts the long form: git reads the
+    // names back as the paths they were built from.
+    expect(raw('diff', '--name-only', '--no-renames', '-z', from, to, '--', ...long).split('\0').filter(Boolean)).toEqual(named);
+    const diff = (spec: string[]) => raw('diff', '--no-color', '--no-ext-diff', from, to, '--', ...spec);
+    expect(diff(long)).toBe(diff(short));
+    // And it is the diff meant: the rename still paired, the deletion and
+    // the kept half of the new directory in, the copies and the lockfile out.
+    expect(diff(long)).toContain('rename from web/old-name.ts');
+    expect(diff(long)).toContain('a/web/dropped.ts');
+    expect(diff(long)).toContain('b/web/thing/own.ts');
+    expect(diff(long)).not.toContain('copy.ts');
+    expect(diff(long)).not.toContain('copied/');
+    expect(diff(long)).not.toContain('package-lock.json');
+    // An exclusion has always left out what changed beneath it as well.
+    expect(diff(long)).not.toContain('web/widget');
+  }, 60000);
+
+  // A range that adds a whole copied tree. One exclusion per copy is more
+  // than Windows takes on a command line, which stopped every review of such
+  // a range there (`spawnSync git ENAMETOOLONG`) until diffPathspec.
+  it('builds the prompt for a range with more copies than a command line can exclude by name', () => {
+    const src = path.join(base, 'source');
+    execFileSync('git', ['init', '-q', '-b', 'main', src], { env: ENV });
+    const names = Array.from({ length: 270 }, (_, i) => `copied/${String(i).padStart(3, '0')}-${'x'.repeat(90)}.ts`);
+    fs.mkdirSync(path.join(src, 'copied'));
+    names.forEach((p) => fs.writeFileSync(path.join(src, p), `export const n = '${p}';\n`));
+    execFileSync('git', ['add', '.'], { cwd: src, env: ENV });
+    execFileSync('git', ['commit', '-q', '-m', 'source'], { cwd: src, env: ENV });
+    const srcCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: src, env: ENV, encoding: 'utf8' }).trim();
+
+    config({ copySources: 'scripts/copySources.json' });
+    fs.mkdirSync(path.join(dir, 'scripts'));
+    fs.writeFileSync(path.join(dir, 'scripts', 'copySources.json'), JSON.stringify([{ name: 'Src', repo: '../source', commit: srcCommit }]));
+    git('add', '.');
+    git('commit', '-q', '-m', 'setup');
+    git('push', '-q', 'origin', 'main');
+
+    fs.mkdirSync(path.join(dir, 'copied'));
+    names.forEach((p) => fs.copyFileSync(path.join(src, p), path.join(dir, p)));
+    fs.appendFileSync(path.join(dir, names[0]), 'export const changedHere = true;\n');
+    commit('fresh.ts');
+    // The exclusions alone are past the budget, and past Windows' limit.
+    expect(names.reduce((n, p) => n + ':(exclude,literal)'.length + p.length + 1, 0)).toBeGreaterThan(32767);
+
+    // git's own trace says which form ran, on every platform: macOS and
+    // Linux would run the short one too, were it still asked for.
+    const trace = path.join(base, 'git-trace.log');
+    const prompt = spawnSync('node', [REVIEW, 'pending', '--prompt'], { cwd: dir, env: { ...ENV, GIT_TRACE: trace }, encoding: 'utf8' });
+    expect(prompt.status).toBe(0);
+    const diffs = fs.readFileSync(trace, 'utf8').split('\n').filter((l: string) => l.includes('diff --no-color --no-ext-diff'));
+    const shown = diffs.filter((l: string) => l.includes('web/sol/kernel/fresh.ts'));
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((l: string) => l.includes(':(literal)web/sol/kernel/fresh.ts'))).toBe(true);
+    expect(diffs.some((l: string) => l.includes(':(exclude,literal)copied/'))).toBe(false);
+    const out: string = prompt.stdout;
+    const section = (title: string) => out.split(`### ${title}`)[1].split('\n### ')[0];
+    expect(section('Copied unchanged (path, source)').split('\n').filter((l) => l.startsWith('copied/'))).toHaveLength(names.length - 1);
+    expect(section('Copied and changed: diff against the source')).toContain('+export const changedHere = true;');
+    const rest = section('Diff of everything else');
+    expect(rest.match(/^diff --git /gm)).toHaveLength(1);
+    expect(rest).toContain('web/sol/kernel/fresh.ts');
+    expect(rest).not.toContain('copied/');
+  }, 120000);
+
+  // Neither form fits: as many files of the range's own as copies. Windows
+  // refuses the command, and the tool says what is wrong and exits as a
+  // review that could not run, where it used to die on a spawn error. Other
+  // platforms take the short form, as they always did.
+  (process.platform === 'win32' ? it : it.skip)('says so when a range’s paths fit a Windows command line neither way', () => {
+    const src = path.join(base, 'source');
+    execFileSync('git', ['init', '-q', '-b', 'main', src], { env: ENV });
+    const long = (d: string) => Array.from({ length: 270 }, (_, i) => `${d}/${String(i).padStart(3, '0')}-${'x'.repeat(90)}.ts`);
+    fs.mkdirSync(path.join(src, 'copied'));
+    long('copied').forEach((p) => fs.writeFileSync(path.join(src, p), `export const n = '${p}';\n`));
+    execFileSync('git', ['add', '.'], { cwd: src, env: ENV });
+    execFileSync('git', ['commit', '-q', '-m', 'source'], { cwd: src, env: ENV });
+    const srcCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: src, env: ENV, encoding: 'utf8' }).trim();
+    config({ copySources: 'scripts/copySources.json' });
+    fs.mkdirSync(path.join(dir, 'scripts'));
+    fs.writeFileSync(path.join(dir, 'scripts', 'copySources.json'), JSON.stringify([{ name: 'Src', repo: '../source', commit: srcCommit }]));
+    git('add', '.');
+    git('commit', '-q', '-m', 'setup');
+    git('push', '-q', 'origin', 'main');
+
+    fs.mkdirSync(path.join(dir, 'copied'));
+    long('copied').forEach((p) => fs.copyFileSync(path.join(src, p), path.join(dir, p)));
+    fs.mkdirSync(path.join(dir, 'own'));
+    long('own').forEach((p) => fs.writeFileSync(path.join(dir, p), `export const mine = '${p}';\n`));
+    commit('fresh.ts');
+    const prompt = pending('--prompt');
+    expect(prompt.status).toBe(2);
+    expect(prompt.stderr).toContain('leaves 270 copied or moved files out of a diff');
+    expect(prompt.stderr).toContain('do not fit this system\'s command line either way round');
+    expect(prompt.stderr).not.toContain('ENAMETOOLONG');
+  }, 120000);
 });
 
 describe('classifyMoves (a file the project deletes that the engine adds)', () => {
@@ -658,4 +859,72 @@ describe('review.js pending --prompt folds a move into the engine', () => {
     ], { cwd: dir, env: ENV, encoding: 'utf8' });
     expect(recordFor).toMatch(/[0-9a-f]{64}\.md$/);
   });
+
+  // Both halves of a move take the long form when the moved files are too
+  // many to exclude by name: the project's deletions and the engine's
+  // additions. Checked with git's own trace, so it holds on every platform.
+  it.each([
+    ['and shows what else the engine’s range holds', true],
+    ['and shows no engine diff when the moves are all of it', false],
+  ])('folds a move too wide to exclude by name, %s', (_name: string, engineHasMore: boolean) => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'review-move-'));
+    const run = (cwd: string, ...args: string[]) =>
+      execFileSync('git', ['-c', 'protocol.file.allow=always', ...args], { cwd, env: ENV, encoding: 'utf8' }).trim();
+    const names = Array.from({ length: 260 }, (_, i) => `${String(i).padStart(3, '0')}-${'x'.repeat(90)}.ts`);
+    const text = (n: string) => `export const n = '${n}';\n`;
+    const engine = path.join(base, 'engine');
+    fs.mkdirSync(engine);
+    run(engine, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(engine, 'README'), 'engine\n');
+    run(engine, 'add', '.');
+    run(engine, 'commit', '-q', '-m', 'engine root');
+    const e0 = run(engine, 'rev-parse', 'HEAD');
+    const origin = path.join(base, 'origin.git');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin], { env: ENV });
+    const dir = path.join(base, 'work');
+    execFileSync('git', ['clone', '-q', origin, dir], { env: ENV });
+    run(dir, 'checkout', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(dir, 'underway.config.json'), JSON.stringify({ name: 'sol' }));
+    fs.mkdirSync(path.join(dir, 'web', 'editor'), { recursive: true });
+    names.forEach((n) => fs.writeFileSync(path.join(dir, 'web', 'editor', n), text(n)));
+    run(dir, 'submodule', 'add', '-q', engine, 'vendor/UnderwayEngine');
+    run(dir, 'add', '.');
+    run(dir, 'commit', '-q', '-m', 'root');
+    run(dir, 'push', '-q', 'origin', 'main');
+    // The engine takes every one of them, unchanged.
+    fs.mkdirSync(path.join(engine, 'packages', 'editor', 'src'), { recursive: true });
+    names.forEach((n) => fs.writeFileSync(path.join(engine, 'packages', 'editor', 'src', n), text(n)));
+    if (engineHasMore) fs.writeFileSync(path.join(engine, 'packages', 'editor', 'src', 'fresh.ts'), 'export const fresh = 2;\n');
+    run(engine, 'add', '.');
+    run(engine, 'commit', '-q', '-m', 'engine takes the editor');
+    const e1 = run(engine, 'rev-parse', 'HEAD');
+    const sub = path.join(dir, 'vendor', 'UnderwayEngine');
+    run(sub, 'fetch', '-q', 'origin');
+    run(sub, 'checkout', '-q', e1);
+    names.forEach((n) => fs.rmSync(path.join(dir, 'web', 'editor', n)));
+    fs.writeFileSync(path.join(dir, 'web', 'editor', 'own.ts'), "import { n } from '@/editor/000';\n");
+    run(dir, 'add', '-A', 'web', 'vendor/UnderwayEngine');
+    run(dir, 'commit', '-q', '-m', 'the editor comes from the engine');
+
+    const trace = path.join(base, 'git-trace.log');
+    const r = spawnSync('node', [REVIEW, 'pending', '--prompt'], { cwd: dir, env: { ...ENV, GIT_TRACE: trace }, encoding: 'utf8' });
+    expect(r.status).toBe(0);
+    const traced: string[] = fs.readFileSync(trace, 'utf8').split('\n');
+    expect(traced.some((l) => l.includes(':(exclude,literal)'))).toBe(false);   // neither half excluded by name
+    expect(traced.some((l) => l.includes('diff --no-color --no-ext-diff') && l.includes(':(literal)web/editor/own.ts'))).toBe(true);
+    const out: string = r.stdout;
+    const rest = out.split('### Diff of everything else')[1];
+    expect(out).toContain(`${names.length} files this range MOVES into the engine`);
+    expect(rest).toContain('web/editor/own.ts');
+    expect(rest).not.toContain(names[0]);                                       // neither half repeats a move
+    if (engineHasMore) {
+      expect(traced.some((l) => l.includes('diff --no-color') && l.includes(':(literal)packages/editor/src/fresh.ts'))).toBe(true);
+      expect(rest).toContain(`# ---- vendor/UnderwayEngine ${e0}..${e1} ----`);
+      expect(rest).toContain('packages/editor/src/fresh.ts');
+    } else {
+      // Nothing of the engine's range is left once the moves are out, and
+      // that reads as it did when the exclusions emptied the diff.
+      expect(rest).toContain(`# ---- vendor/UnderwayEngine moved ${e0}..${e1}; its diff is not available locally ----`);
+    }
+  }, 180000);
 });

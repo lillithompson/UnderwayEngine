@@ -129,6 +129,60 @@ const LOCKFILES = ['package-lock.json', 'backend/package-lock.json'];
 const DIFF_EXCLUDES = LOCKFILES.map((p) => `:(exclude)${p}`);
 const SUB_EXCLUDES = ['package-lock.json'].map((p) => `:(exclude)${p}`);
 
+// How long a diff's path arguments may get before `diffPathspec` says the
+// same thing the other way round. Windows refuses a command line past
+// 32,767 characters (`spawnSync git ENAMETOOLONG`), and a range that adds a
+// whole copied tree names one exclusion per copy: Tessie's first range, a
+// copy of DrawBot's 1,377 files, was 74,000 characters of them, so no
+// review of it could start on a Windows machine. The budget is the same on
+// every platform, so which form a range takes never depends on where the
+// review ran, and each argument is counted with the space before it and the
+// quotes a path with a space in it costs.
+const PATH_ARG_BUDGET = 30000;
+const argCost = (args) => args.reduce((n, a) => n + a.length + 3, 0);
+const excluding = (fixed, exclude) => ['.', ...fixed, ...exclude.map((p) => `:(exclude,literal)${p}`)];
+
+/**
+ * The pathspec of a diff that leaves `exclude` out, as arguments that fit a
+ * command line (`budget`): {args, named}.
+ *
+ * Said the short way while that fits, exactly as it always was: `.`, the
+ * `fixed` exclusions (the lockfiles), and one exclusion per path; `named`
+ * is then null. When that does not fit, said the other way round: the paths
+ * that CHANGED and are not excluded, named one by one, and `named` is that
+ * list (rangePathspec checks git reads it back). The two select the same
+ * paths, because a diff only ever has the changed ones to consider, so the
+ * diff is the same text, its rename pairing included. That is why
+ * `changed` must be listed without rename detection: a rename's old path is
+ * one of them.
+ *
+ * A path in a pathspec names everything under it too, and both directions
+ * of that are kept as the short form has them. An exclusion also leaves out
+ * what changed BENEATH its path (a copy that is a file where a directory
+ * was), so those paths are not named. A named path would bring back an
+ * excluded one beneath it (a kept file that became a directory), so that
+ * one is still excluded by name.
+ *
+ * `changed` is a thunk: it costs a git call, and only the long form reads
+ * it. `args` is null when nothing is left to show. When neither form fits
+ * the short one is returned, as before this existed, and the platform says
+ * whether it will run it (pathDiff).
+ */
+function diffPathspec(fixed, exclude, changed, budget = PATH_ARG_BUDGET) {
+  const short = excluding(fixed, exclude);
+  if (argCost(short) <= budget) return { args: short, named: null };
+  const out = new Set(exclude);
+  const beneath = (p) => {
+    for (let i = p.indexOf('/'); i !== -1; i = p.indexOf('/', i + 1)) if (out.has(p.slice(0, i))) return true;
+    return false;
+  };
+  const named = changed().filter((p) => !out.has(p) && !beneath(p));
+  if (!named.length) return { args: null, named };
+  const under = exclude.filter((e) => named.some((k) => e.startsWith(`${k}/`)));
+  const long = [...named.map((p) => `:(literal)${p}`), ...fixed, ...under.map((p) => `:(exclude,literal)${p}`)];
+  return argCost(long) <= budget ? { args: long, named } : { args: short, named: null };
+}
+
 // In a copied file's diff against its source, a run of more removed lines
 // than this is shown as a count: a cut is checked by the tests and the
 // typecheck, and the reviewer can read what is left.
@@ -384,19 +438,84 @@ function rangeOf(spec) {
  * what was folded.
  */
 function rangeDiff(files, base, tip, exclude = [], subExclude = null) {
-  const skip = exclude.map((p) => `:(exclude,literal)${p}`);
-  let diff = git(['diff', '--no-color', '--no-ext-diff', base, tip, '--', '.', ...DIFF_EXCLUDES, ...skip], { cwd: ROOT });
+  const spec = rangePathspec([], base, tip, DIFF_EXCLUDES, exclude);
+  let diff = spec ? pathDiff(['diff', '--no-color', '--no-ext-diff', base, tip, '--', ...spec], exclude.length) : '';
   const sub = CONFIG.submodule;
   if (files.some((f) => f.path === sub)) {
     const { from, to } = pointerMove(base, tip);
-    const subSkip = subExclude ? ['--', '.', ...SUB_EXCLUDES, ...subExclude.map((p) => `:(exclude,literal)${p}`)] : [];
-    const inner = from && to && tryGit(['-C', sub, 'diff', '--no-color', from, to, ...subSkip], { cwd: ROOT });
+    const inner = from && to && engineDiff(sub, from, to, subExclude);
     if (inner) diff += `\n# ---- ${sub} ${from}..${to} ----\n${inner}`;
     else if (!from) diff += `\n# ---- ${sub} added at ${to} ----\n`;
     else if (!to) diff += `\n# ---- ${sub} removed (was ${from}) ----\n`;
     else diff += `\n# ---- ${sub} moved ${from}..${to}; its diff is not available locally ----\n`;
   }
   return diff;
+}
+
+/**
+ * diffPathspec for a real range (`pre` is `-C <submodule>` for the engine's
+ * side), checked: the pathspec's arguments, or null when nothing is left to
+ * show.
+ *
+ * The long form names paths as git listed them, and an argument git reads
+ * differently from the path it listed (a name that is not UTF-8, a
+ * backslash in a name on Windows, a caller's GIT_LITERAL_PATHSPECS) would
+ * drop a changed file from the diff without a word. So the long form is
+ * first asked what it selects, and unless that is exactly the paths it was
+ * built from, the short form is used: as it always was, and refused by the
+ * platform where it does not fit.
+ */
+function rangePathspec(pre, a, b, fixed, exclude, opts = {}) {
+  const list = (spec) =>
+    git([...pre, 'diff', '--name-only', '--no-renames', '-z', a, b, '--', ...spec], { cwd: ROOT, ...opts }).split('\0').filter(Boolean);
+  const { args, named } = diffPathspec(fixed, exclude, () => list(['.', ...fixed]));
+  if (!args || !named) return args;
+  const got = new Set(list(args));
+  return got.size === named.length && named.every((p) => got.has(p)) ? args : excluding(fixed, exclude);
+}
+
+/**
+ * The engine's side of a pointer move: its diff between the two pointers,
+ * `exclude` (the files that moved in) left out when it is given. Null when
+ * the engine's commits are not here. Empty when nothing is left once the
+ * moves are out, as the exclusions always made it.
+ */
+function engineDiff(sub, from, to, exclude) {
+  const quiet = { stdio: ['ignore', 'pipe', 'ignore'] };
+  let spec = [];
+  if (exclude) {
+    try {
+      spec = rangePathspec(['-C', sub], from, to, SUB_EXCLUDES, exclude, quiet);
+    } catch {
+      // The commits are not here: the diff below finds that out the same way.
+      spec = excluding(SUB_EXCLUDES, exclude);
+    }
+    if (!spec) return '';
+  }
+  return pathDiff(['-C', sub, 'diff', '--no-color', from, to, ...(spec.length ? ['--', ...spec] : [])], exclude ? exclude.length : 0, quiet);
+}
+
+/**
+ * A diff with a pathspec, run. A range whose paths fit a command line
+ * neither way round (diffPathspec) is refused by the platform, and this
+ * says what is wrong rather than `spawnSync git ENAMETOOLONG`: a person has
+ * to know the range is too wide to show here, to split it or to review it
+ * where command lines are longer. Never a diff quietly missing: with
+ * `quiet` (the engine's side, whose commits may not be here) any OTHER
+ * failure is null, and without it the failure is thrown as it was.
+ */
+function pathDiff(args, excluded, quiet = null) {
+  try {
+    return git(args, { cwd: ROOT, ...quiet });
+  } catch (e) {
+    if (e && (e.code === 'ENAMETOOLONG' || e.code === 'E2BIG')) {
+      fail(`this range leaves ${excluded} copied or moved files out of a diff, and the diff's paths do not fit this system's `
+        + 'command line either way round (named by what is left out, or by what is kept). Review it in smaller ranges, '
+        + 'or on a system that takes a longer command line');
+    }
+    if (quiet) return null;
+    throw e;
+  }
 }
 
 /** The engine commits a range moves the pointer between: {from, to}, either
@@ -1111,4 +1230,5 @@ module.exports = {
   needsReview, parseNumstat, parseReview, collapseRemovals, classifyCopies, classifyMoves, parseLsTree, lastField, prePushRanges, pushRevLists, agentPush,
   recordPath, passingRecord, overrideRecord, blockingFindings, nextRound, rangeCleared,
   spliceAddendum, LINE_THRESHOLD, PROJECT_RULES, CONFIG_FILE,
+  diffPathspec, PATH_ARG_BUDGET,
 };
