@@ -199,6 +199,7 @@ import {
 } from '../regionChromeScreen';
 
 import { mirroredSegments, withSymmetryCopies } from '../symmetryObjects';
+import { relayDraft, type DraftRelay } from '../draftInFlight';
 import { SymmetryDragPeer, symmetryDragPeers, withSymmetryReflection } from '../symmetryReflect';
 import {
   OverlayPaintState, PaintBrushKind, PaintObjectStrokeState, PaintToolKind,
@@ -2640,11 +2641,14 @@ export function CanvasSurface({
       segs.push({ kind: 'line', start: cellPoints[i - 1], end: cellPoints[i] });
     }
     updateDraftMirrors(segs, stroke, widthPx);
+    // …and the host's view of the same draft (GestureHooks.previewDraft).
+    draftRelay().show(segs, stroke, 'stroke', null);
   };
 
   const clearDrawPreview = () => {
     drawPathRef.current?.setAttribute('d', '');
     clearDraftMirrors();
+    draftRelay().end();
   };
 
   // ── Color-tool paint stroke (Facet's drag-paint brush) ────────────
@@ -3784,6 +3788,22 @@ export function CanvasSurface({
 
   const clearDraftMirrors = () => draftMirrorPathRef.current?.setAttribute('d', '');
 
+  /** The host's view of the draft in flight (`GestureHooks.previewDraft`),
+   *  relayed beside the Symmetry preview above: both drafts hand it the
+   *  segments they hand that preview, and both clears end it, once
+   *  (draftInFlight.ts). Made on first use. The hook is read through
+   *  propsRef at each call, and the commit's width (newShapeDraftWidthCells,
+   *  world cells) is only worked out when a host has set one. */
+  const draftRelayRef = useRef<DraftRelay | null>(null);
+  const draftRelay = (): DraftRelay => (draftRelayRef.current ??= relayDraft(
+    () => propsRef.current.gestures?.previewDraft,
+    (subtype) => newShapeDraftWidthCells(
+      propsRef.current.newShapeStyle ?? DEFAULT_NEW_SHAPE_STYLE, subtype, stateRef.current.strokeScale,
+    ),
+  ));
+  // A surface unmounted mid-draft ends the host's too: no finger-up will.
+  useEffect(() => () => draftRelayRef.current?.end(), []);
+
   const updateShapePreview = (g: Extract<Gesture, { mode: 'shape' }>) => {
     const path = shapePathRef.current;
     if (!path || !g.end) return;
@@ -3816,6 +3836,7 @@ export function CanvasSurface({
     path.setAttribute('fill', fill ? rgbCss(fill.color) : 'none');
     path.setAttribute('fill-opacity', fill ? String(fill.opacity) : '1');
     updateDraftMirrors(segments, stroke, widthPx, fill);
+    draftRelay().show(segments, stroke, shapeDraftSubtype(g), fill);
     // A line draft labels the STROKE's own box (the geometry may have forced
     // the drag onto an axis — see lineShapeGeometry — and a flat axis makes
     // the HUD show just the one changing dimension); other drafts label the
@@ -3830,6 +3851,7 @@ export function CanvasSurface({
     hideDimsHud();
     shapePathRef.current?.setAttribute('d', '');
     clearDraftMirrors();
+    draftRelay().end();
   };
 
   /** Advance a shape drag to the current cursor — line, rectangle, arc and
@@ -6077,6 +6099,9 @@ export function CanvasSurface({
       if (g.mode === 'multiDrag') resetSymmetryPeerEls(g.peers);
     }
     else if (g.mode === 'draw') clearDrawPreview();
+    // A shape draft too: a lost finger left it standing on the overlay, and
+    // a host's view of it (previewDraft) never heard that it ended.
+    else if (g.mode === 'shape') clearShapePreview();
     else if (g.mode === 'paint') clearPaintOverlay();
     // …and a press a host's hook CLAIMED is cancelled with it: its state is
     // the hook's, so only the hook can unwind it, and a lost finger would

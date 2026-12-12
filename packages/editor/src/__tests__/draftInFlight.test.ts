@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { pickCenter } from '@/engine/compositionArcMath';
 import type { SVGSubtype } from '@/engine/svgStroke';
 import type { PathSegment, RGBColor } from '@/engine/types';
@@ -7,11 +9,13 @@ import {
   DEFAULT_NEW_SHAPE_STYLE, arcShapeSegments, lineShapeGeometry, newShapeDraftFill,
   newShapeDraftWidthCells, polygonShapeSegments, type DraftFill, type NewShapeStyle,
 } from '../editorSession';
+import { sliceBetween } from './sourceSlice';
 
 // The DRAFT IN FLIGHT (`GestureHooks.previewDraft`, draftInFlight.ts): what
 // a host is handed while a freehand stroke, a line, an arc or a polygon is
 // being drawn, and the one null that ends it. The relay is pure and tested
-// here.
+// here; the canvas's half (which drafts show it, which clears end it) has
+// no renderer to run in, so it is pinned at the source below.
 
 type Call = Parameters<NonNullable<GestureHooks['previewDraft']>>;
 
@@ -202,5 +206,100 @@ describe('relayDraft: the draft in flight handed to a host', () => {
     hooks.previewDraft!(STROKE_SEGS, STROKE, 0.5, null);
     hooks.previewDraft!(null, '', 0, null);
     expect(seen).toEqual([`line ${STROKE} 0.5 none`, 'end']);
+  });
+});
+
+// The SURFACE's half. Its drafts are the only callers, and no app's suite
+// fails when a call goes (an app's host is the one that would notice, on a
+// screen), so the wiring is pinned here: which previews show it, which
+// clears end it, and that every way a draft ends reaches one of them.
+describe('the surface’s wiring of previewDraft', () => {
+  const SRC = fs.readFileSync(path.join(__dirname, '..', 'components', 'CanvasSurface.tsx'), 'utf8');
+  const HOOKS = fs.readFileSync(path.join(__dirname, '..', 'components', 'canvasHooks.ts'), 'utf8');
+  // Counted over the code alone: a comment naming a call would count.
+  const CODE = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '');
+  const fn = (name: string) => sliceBetween(SRC, `const ${name} = (`, '\n  };');
+
+  test('the seam declares the member beside previewSelectionEntry, with its exact type', () => {
+    const member = sliceBetween(HOOKS, 'previewSelectionEntry?: (', 'beforePick?:');
+    expect(member).toContain(
+      'previewDraft?: (\n'
+      + '    segments: ReadonlyArray<PathSegment> | null, stroke: string, width: number, fill: DraftFill | null,\n'
+      + '  ) => void;',
+    );
+  });
+
+  test('the freehand draft hands the host the segments it hands the Symmetry preview', () => {
+    const draw = fn('updateDrawPreview');
+    const mirrors = draw.indexOf('updateDraftMirrors(segs, stroke, widthPx);');
+    const relay = draw.indexOf("draftRelay().show(segs, stroke, 'stroke', null);");
+    expect(mirrors).toBeGreaterThan(0);
+    expect(relay).toBeGreaterThan(mirrors);
+  });
+
+  test('the line, arc and polygon draft does the same, with the subtype the commit is dressed by', () => {
+    // updateShapePreview is the one preview of all three shape tools (the
+    // polygon slider's circle stops included).
+    const shape = fn('updateShapePreview');
+    expect(shape).toContain("g.tool === 'line'");
+    expect(shape).toContain("g.tool === 'polygon'");
+    expect(shape).toContain('arcShapeSegments(g.start, g.end, g.center ?? g.start, propsRef.current.arcToolMode)');
+    const mirrors = shape.indexOf('updateDraftMirrors(segments, stroke, widthPx, fill);');
+    const relay = shape.indexOf('draftRelay().show(segments, stroke, shapeDraftSubtype(g), fill);');
+    expect(mirrors).toBeGreaterThan(0);
+    expect(relay).toBeGreaterThan(mirrors);
+  });
+
+  test('both clears end it, and nothing else shows or ends it', () => {
+    expect(fn('clearDrawPreview')).toContain('draftRelay().end();');
+    expect(fn('clearShapePreview')).toContain('draftRelay().end();');
+    expect(CODE.match(/draftRelay\(\)\.show\(/g)).toHaveLength(2);
+    expect(CODE.match(/draftRelay\(\)\.end\(\)/g)).toHaveLength(2);
+    // The hook is named once in the code: the getter the relay reads.
+    expect(CODE.match(/previewDraft/g)).toHaveLength(1);
+  });
+
+  test('the relay is made once, reads the hook through propsRef, and asks the commit’s width', () => {
+    expect(SRC).toContain('const draftRelay = (): DraftRelay => (draftRelayRef.current ??= relayDraft(');
+    expect(SRC).toContain('() => propsRef.current.gestures?.previewDraft,');
+    expect(SRC).toContain(
+      '(subtype) => newShapeDraftWidthCells(\n'
+      + '      propsRef.current.newShapeStyle ?? DEFAULT_NEW_SHAPE_STYLE, subtype, stateRef.current.strokeScale,',
+    );
+  });
+
+  test('a release and a pointercancel clear the draft before anything else', () => {
+    // The finger-up's own cases: the clear comes before the cancel's early
+    // return, so both a commit and a cancel end the host's draft.
+    expect(SRC).toContain(
+      "case 'draw': {\n        gestureRef.current = { mode: 'idle' };\n        clearDrawPreview();\n        if (cancelled) return;",
+    );
+    expect(SRC).toContain(
+      "case 'shape': {\n        gestureRef.current = { mode: 'idle' };\n        clearShapePreview();\n        if (cancelled) return;",
+    );
+  });
+
+  test('a second finger clears it: the pair is a pinch now', () => {
+    const takeover = fn('beginTwoPointerGesture');
+    expect(takeover).toContain("if (g.mode === 'draw') clearDrawPreview();");
+    expect(takeover).toContain("if (g.mode === 'shape') clearShapePreview();");
+  });
+
+  test('a lost pointer clears it, a shape draft as well as a stroke', () => {
+    // The stale-pointer heal and a page sent to the background both drop
+    // the gesture through dropGestureLeftovers, which knew the stroke and
+    // not the shape until the host had a view of it.
+    const leftovers = sliceBetween(SRC, 'const dropGestureLeftovers = (g: Gesture) => {', '\n  };');
+    expect(leftovers).toContain("else if (g.mode === 'draw') clearDrawPreview();");
+    expect(leftovers).toContain("else if (g.mode === 'shape') clearShapePreview();");
+    expect(fn('cancelStaleGesture')).toContain('dropGestureLeftovers(g);');
+  });
+
+  test('a shape dragged back onto its start clears it, and an unmount ends it', () => {
+    const degenerate = sliceBetween(
+      fn('advanceShapeDrag'), 'if (end.cellX === sx && end.cellY === sy) {', 'return;',
+    );
+    expect(degenerate).toContain('clearShapePreview();');
+    expect(SRC).toContain('useEffect(() => () => draftRelayRef.current?.end(), []);');
   });
 });
