@@ -1,7 +1,7 @@
 import type React from 'react';
-import type { Camera, CompositionState, Viewport } from '@/engine/types';
+import type { Camera, CompositionState, PathSegment, Viewport } from '@/engine/types';
 import type { LegacyLeaf } from '@/engine/sceneGraph';
-import type { SessionEntry } from '../editorSession';
+import type { DraftFill, SessionEntry } from '../editorSession';
 import type { DrawnLeaf } from '../drawnPose';
 import type { Mat2D } from '@/engine/sceneTransform';
 import type { CellBbox } from '../resizeMath';
@@ -52,6 +52,11 @@ import type { PaintInk } from '../vectorEraser';
 // which is `nodeLayer`'s `null` answer seen from the gesture side — a node
 // whose layer draws nothing has no element of its own, so the live preview
 // was writing a transform on nothing.
+//
+// One member was MADE here rather than adopted: `previewDraft`, the draft
+// in flight, for a host that shows a stroke somewhere else while it is
+// drawn. It is `previewSelectionEntry`'s sibling (a drag in flight), and
+// hands on what the canvas Symmetry preview is already handed.
 //
 // What is NOT here: `overlay?(session, camera)`, which the plan once
 // designed for this row and which is dropped. The one thing it was for is
@@ -174,6 +179,37 @@ export interface GestureHooks {
    */
   previewSelectionEntry?: (
     ids: readonly string[], entry: (() => SessionEntry | null) | null,
+  ) => void;
+  /**
+   * The DRAFT IN FLIGHT: a freehand stroke, a line, an arc or a polygon
+   * being drawn, handed over each time the surface writes its own preview
+   * of it, so a host can draw it somewhere else before release (a second
+   * view of the page, copies that follow the stroke). The sibling of
+   * `previewSelectionEntry`, which is a drag in flight.
+   *
+   *  · `segments`: the draft's, in world cells, never empty. They are the
+   *    segments the canvas Symmetry preview is handed beside it.
+   *  · `stroke`: its ink as a CSS colour, and `width`: its line width in
+   *    world cells. Both are what the commit will wear, so a fill-only
+   *    shape's width is 0.
+   *  · `fill`: the fill a closed shape will land with, or null.
+   *
+   * Called with null segments (and '', 0, null) ONCE when the draft ends,
+   * whichever way it ends: released, cancelled, taken over by a second
+   * finger, a pointer lost, the surface unmounted. A shape dragged back
+   * onto its start has no draft and ends the same way. Arming another tool
+   * does not end a draft; its finger does. There is no last call with
+   * what the release commits: that reaches the host as the commit.
+   *
+   * Per pointer move, so the segments are the surface's own array, lent
+   * for the call: never mutate them. A surface whose host leaves this out
+   * pays nothing for it. The other things the surface previews under a
+   * finger (the Color brushes and their eraser, a pattern or tile stroke,
+   * the text and photo box, the marquee) are not handed over: none of them
+   * is a new line with segments of its own.
+   */
+  previewDraft?: (
+    segments: ReadonlyArray<PathSegment> | null, stroke: string, width: number, fill: DraftFill | null,
   ) => void;
   /**
    * What the host has under the finger, IN FRONT OF every scene node, in
