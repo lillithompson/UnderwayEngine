@@ -349,6 +349,39 @@ could move rather than after.
   comes with them, exported and tested, being the one decision among the
   eight rather than plumbing.
 
+Beside what the consolidation moved in, the package holds pieces made for
+every app at once rather than moved from one. The first is the **point
+handles** of a line: what editing a polyline by its points looks like and
+how a finger grabs it, so that every app shows and grabs them the same way.
+
+· **The layout** (`pointHandles.ts`, `layoutPointHandles`): the handles of
+  one open polyline in screen px, through any affine map of the caller's
+  (`cameraScreenMatrix` is the map for points in world cells). A pinned
+  mark at each pinned point (the two ends unless the caller says
+  otherwise), a handle at every other point, lit as the caller says, and a
+  "+" at the middle of each insert span of a piece that is at least the
+  caller's `minPiecePx` long on screen. A span is the whole piece unless the
+  caller gives its own (`INSERT_PIECE_HALVES`, or any fractions) or none
+  (`INSERT_NONE`), so the "+" comes and goes with the zoom.
+· **The hit test** (`hitPointHandle`): the handle a press grabs within the
+  selection corner handles' 18 px (`POINT_HANDLE_HIT_RADIUS_PX`), the
+  nearest first and a point before a "+" at a tie. It is generic, so a host
+  may hand in its own handle list.
+· **The overlay** (`pointHandleOverlay.ts`, `mountPointHandleOverlay`): one
+  `<svg>` in the canvas's `layerSlot`, six paths in it, one per look, so a
+  frame writes at most six `d` attributes and mints nothing. Nothing of it
+  goes through React state. The look is the corner handles': a white
+  square edged in dark grey, 10 px at every zoom, with the selection blue
+  for the point in hand and for the points that move with it. CanvasSurface
+  keeps the corner handle's numbers private, so the overlay holds its own
+  and the two suites hold them to CanvasSurface's until the canvas reads
+  them from here.
+
+What the handles mean stays the host's: which points a line has, which are
+pinned, which pieces offer a "+", and what a grab does. Wiring them into
+Arrange for every drawn line, with `editSVGSegments` as the commit, is a
+later piece of its own.
+
 `EditorShell.tsx` itself is still each app's, and is most of what is left of
 the consolidation: §4.2 item 6 says what remains of it and §4.3 how it is
 being sliced.
