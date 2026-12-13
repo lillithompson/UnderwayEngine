@@ -446,6 +446,21 @@ interface CanvasSurfaceProps {
    *  marked `over` is drawn over the objects instead. */
   underlay?: readonly UnderlayShape[];
   /**
+   * The canvas is SEE-THROUGH: no opaque ground and no grid, so a host's
+   * own canvas under it shows wherever the scene draws nothing — Tessie's
+   * stage, which draws the whole tiling beneath the one tile the canvas
+   * edits (its architecture §3.4, E3). The container's background is
+   * transparent and the GL grid is not mounted at all (its canvas clears
+   * to an opaque grey every frame). The world layer, the underlay, the
+   * host's layer slot and every gesture are as they are, and the page's
+   * first frame is still signalled — from the surface's first commit, as
+   * there is no GL boot to signal it.
+   *
+   * The two canvases share one camera; `installZoomLimits` (cameraMath.ts)
+   * holds the canvas's zoom to the host's range. Off when left out.
+   */
+  seeThrough?: boolean;
+  /**
    * A world rect the camera should GLIDE to frame, and the `key` of the
    * ask that wants it framed: CozyJournal's Creature turn refused over a
    * point the move before left uncarried flies the view to that point,
@@ -1068,6 +1083,7 @@ export function CanvasSurface({
   onSuperLongPress, onSuperLongPressMove, onSuperLongPressUp,
   ghosts,
   editableRegion, regionChrome, markers, forwardArrow, underlay, veiledIds, revealRect,
+  seeThrough = false,
   onCanvasPointerDown,
   hostTools, openTrace, gestures, layers, surfaceHandle,
 }: CanvasSurfaceProps) {
@@ -1739,6 +1755,22 @@ export function CanvasSurface({
   );
 
   // ── GL boot (Phase 0 wiring kept) ─────────────────────────────────
+  /** The page's first frame is up: signalled once per surface, by the GL
+   *  boot — or, on a see-through surface, which mounts no GL grid, by its
+   *  first commit (below). */
+  const signalFirstFrame = useCallback(() => {
+    if (readySignaledRef.current) return;
+    readySignaledRef.current = true;
+    // Dismisses the native splash overlay (WebViewShell waits for READY).
+    openTraceRef.current?.mark('glReady');
+    signalReady();
+    // …and the background work that was told to wait for this frame
+    // (the editor package’s afterReady.ts).
+    pageIsReady();
+    // …and hands native the marks of everything that led here, so the
+    // whole open prints as one table (docs/response_open_speed.md Phase 0).
+    openTraceRef.current?.report();
+  }, []);
   const onContextCreate = useCallback((gl: ExpoWebGLRenderingContext) => {
     const redrawGl = () => rendererRef.current?.render({ ...stateRef.current, camera: liveCameraRef.current });
     rendererRef.current = new CompositionRenderer(gl);
@@ -1748,19 +1780,19 @@ export function CanvasSurface({
     // iPad was left gridless until the next change (glCanvasResize.ts).
     stopGlResizeRef.current?.();
     stopGlResizeRef.current = redrawOnCanvasResize(gl.canvas, redrawGl);
-    if (!readySignaledRef.current) {
-      readySignaledRef.current = true;
-      // Dismisses the native splash overlay (WebViewShell waits for READY).
-      openTraceRef.current?.mark('glReady');
-      signalReady();
-      // …and the background work that was told to wait for this frame
-      // (the editor package’s afterReady.ts).
-      pageIsReady();
-      // …and hands native the marks of everything that led here, so the
-      // whole open prints as one table (docs/response_open_speed.md Phase 0).
-      openTraceRef.current?.report();
-    }
-  }, []);
+    signalFirstFrame();
+  }, [signalFirstFrame]);
+  // A see-through surface mounts no GL grid, so nothing boots one: the
+  // renderer stays null (every draw of it is `rendererRef.current?.`),
+  // nothing watches a canvas for resizes, and the first frame is signalled
+  // here. A grid booted before the surface turned see-through is let go.
+  useEffect(() => {
+    if (!seeThrough) return;
+    stopGlResizeRef.current?.();
+    stopGlResizeRef.current = null;
+    rendererRef.current = null;
+    signalFirstFrame();
+  }, [seeThrough, signalFirstFrame]);
   useEffect(() => () => { stopGlResizeRef.current?.(); stopGlResizeRef.current = null; }, []);
 
   // ── Gesture helpers ───────────────────────────────────────────────
@@ -7169,18 +7201,23 @@ export function CanvasSurface({
       ref={containerRef}
       style={{
         position: 'absolute', inset: 0, overflow: 'hidden',
-        touchAction: 'none', cursor: 'default', background: BG_EDITOR_CANVAS,
+        touchAction: 'none', cursor: 'default',
+        // See-through (the prop's doc): the host's canvas beneath shows.
+        background: seeThrough ? 'transparent' : BG_EDITOR_CANVAS,
       }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endGesture(e, false)}
       onPointerCancel={(e) => endGesture(e, true)}
     >
-      <GLView
-        style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
-        onContextCreate={onContextCreate}
-        {...GRID_GL_VIEW_PROPS}
-      />
+      {/* The grid, opaque: not mounted at all on a see-through surface. */}
+      {seeThrough ? null : (
+        <GLView
+          style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
+          onContextCreate={onContextCreate}
+          {...GRID_GL_VIEW_PROPS}
+        />
+      )}
       <div
         ref={worldRef}
         style={{

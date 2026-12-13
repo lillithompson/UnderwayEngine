@@ -35,7 +35,8 @@ export const BASE_CELL_PX = 16;
 /** Editor zoom clamps. Deliberately much narrower than the engine's
  *  MIN_ZOOM/MAX_ZOOM (0.001..10000, sized for unbounded grid subdivision):
  *  a journal page has no reason to zoom past ~1/4 page-per-screen or
- *  ~1 cell-per-screen. */
+ *  ~1 cell-per-screen. The range every camera is clamped to unless a host
+ *  installs its own ({@link installZoomLimits}). */
 export const EDITOR_MIN_ZOOM = 0.2;
 export const EDITOR_MAX_ZOOM = 24;
 
@@ -44,8 +45,53 @@ export interface ScreenPoint {
   y: number;
 }
 
+/** A zoom range, closest-out to closest-in. */
+export interface ZoomLimits {
+  min: number;
+  max: number;
+}
+
+const EDITOR_ZOOM_LIMITS: ZoomLimits = Object.freeze({ min: EDITOR_MIN_ZOOM, max: EDITOR_MAX_ZOOM });
+let installedZoomLimits: ZoomLimits = EDITOR_ZOOM_LIMITS;
+
+/**
+ * Install the host's zoom range in place of the editor's own (or, with
+ * null, put the editor's back: {@link EDITOR_MIN_ZOOM}..{@link
+ * EDITOR_MAX_ZOOM}). An installed RULE, like the extension's hosts: a host
+ * whose own drawing shares the canvas's camera — Tessie's stage, which draws
+ * the whole tiling under a see-through canvas (CanvasSurface's `seeThrough`)
+ * — needs the camera to stop at the stage's floor and ceiling whichever
+ * path moved it. Every path clamps through {@link clampZoom} (a wheel, a
+ * pinch, a frame, an opening fit, a resized viewport), so this is the one
+ * place the range is read. Called once at module scope by the app; a test
+ * installs its own and clears it after.
+ *
+ * A range that is not one — not finite, not above zero, or with its floor
+ * over its ceiling — is refused: a zoom of zero or below divides the camera
+ * maths by nothing.
+ */
+export function installZoomLimits(limits: ZoomLimits | null): void {
+  if (limits === null) {
+    installedZoomLimits = EDITOR_ZOOM_LIMITS;
+    return;
+  }
+  const { min, max } = limits;
+  if (!(Number.isFinite(min) && Number.isFinite(max) && min > 0 && min <= max)) {
+    throw new RangeError(`installZoomLimits: not a zoom range: ${min}..${max}`);
+  }
+  installedZoomLimits = Object.freeze({ min, max });
+}
+
+/** Tests only. */
+export function clearZoomLimits(): void {
+  installedZoomLimits = EDITOR_ZOOM_LIMITS;
+}
+
+/** `zoom` held inside the installed range — the editor's own unless a host
+ *  installed one ({@link installZoomLimits}). */
 export function clampZoom(zoom: number): number {
-  return Math.min(EDITOR_MAX_ZOOM, Math.max(EDITOR_MIN_ZOOM, zoom));
+  const { min, max } = installedZoomLimits;
+  return Math.min(max, Math.max(min, zoom));
 }
 
 /** Screen px → world cell coordinates (float, unsnapped). */
@@ -688,8 +734,9 @@ function frameContentPast(
  * A grid cell is `compSnapStep(gridLevel)` canonical cells wide, and the
  * screen spans `WORLD_CELLS / zoom` canonical cells by construction (see
  * screenToWorld), so the zoom falls straight out. Clamped like every other
- * camera, so a count finer than EDITOR_MAX_ZOOM allows lands as close as the
- * limit permits rather than being silently ignored.
+ * camera, so a count finer than the zoom ceiling allows (EDITOR_MAX_ZOOM,
+ * or a host's installed one) lands as close as the limit permits rather
+ * than being silently ignored.
  */
 export function computeCellsWideCamera(
   viewport: Viewport,

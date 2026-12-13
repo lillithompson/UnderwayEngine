@@ -1,3 +1,6 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { packageSourcesWhere } from '@/engine/__tests__/sourceFiles.test-utils';
 import { buildShapeSVGObject } from '@/engine/shapePresets';
 import { Camera, GroupNode, ImageObject, makeViewport, PaintObject, SVGObject, TextObject } from '@/engine/types';
 import {
@@ -5,6 +8,7 @@ import {
   cameraForResizedViewport,
   cameraMatrixInto,
   cellBboxAroundPoints,
+  clearZoomLimits,
   EDITOR_MAX_ZOOM,
   EDITOR_MIN_ZOOM,
   FRAME_CONTENT_FIT,
@@ -17,6 +21,7 @@ import {
   computeFrameContentCamera,
   computeInitialCamera,
   computeOpeningCamera,
+  installZoomLimits,
   pairAngleDeg,
   panBy,
   pinchCamera,
@@ -223,6 +228,143 @@ describe('clampZoom / wheelZoomFactor', () => {
   test('wheel deltas are symmetric: up then down returns to 1', () => {
     expect(wheelZoomFactor(120) * wheelZoomFactor(-120)).toBeCloseTo(1, 12);
     expect(wheelZoomFactor(-100)).toBeGreaterThan(1); // scroll up = zoom in
+  });
+});
+
+describe('installZoomLimits — a host’s zoom range, on every path', () => {
+  // A host whose own canvas shares this one's camera — Tessie's stage,
+  // drawing the whole tiling under a see-through canvas — needs the camera
+  // to stop at the stage's floor and ceiling however it was moved. Each
+  // limit below is one the editor's own range would have let past.
+  const HOST = { min: 0.5, max: 4 };
+  afterEach(clearZoomLimits);
+
+  test('left alone, the range is the editor’s own', () => {
+    expect(clampZoom(0)).toBe(EDITOR_MIN_ZOOM);
+    expect(clampZoom(1e6)).toBe(EDITOR_MAX_ZOOM);
+    expect(clampZoom(1)).toBe(1);
+  });
+
+  test('clampZoom holds a zoom inside the installed range', () => {
+    installZoomLimits(HOST);
+    expect(clampZoom(0.3)).toBe(HOST.min);
+    expect(clampZoom(10)).toBe(HOST.max);
+    expect(clampZoom(2)).toBe(2);
+    expect(clampZoom(EDITOR_MIN_ZOOM)).toBe(HOST.min);
+    expect(clampZoom(EDITOR_MAX_ZOOM)).toBe(HOST.max);
+  });
+
+  test('a range wider than the editor’s is honoured as well', () => {
+    installZoomLimits({ min: 0.05, max: 100 });
+    expect(clampZoom(0.1)).toBe(0.1);
+    expect(clampZoom(50)).toBe(50);
+    expect(clampZoom(1e6)).toBe(100);
+  });
+
+  test('zoomAboutPoint: a wheel stops at the installed limits, the anchor held', () => {
+    installZoomLimits(HOST);
+    const camera = { offsetX: -12, offsetY: 60, zoom: 1.2 };
+    const anchor = { x: 100, y: 500 };
+    const world = screenToWorld(anchor.x, anchor.y, camera, viewport);
+    const maxed = zoomAboutPoint(camera, viewport, anchor.x, anchor.y, 1e9);
+    expect(maxed.zoom).toBe(HOST.max);
+    const back = worldToScreen(world.cellX, world.cellY, maxed, viewport);
+    expect(back.x).toBeCloseTo(anchor.x, 6);
+    expect(back.y).toBeCloseTo(anchor.y, 6);
+    expect(zoomAboutPoint(camera, viewport, anchor.x, anchor.y, 1e-9).zoom).toBe(HOST.min);
+    // At the installed ceiling a further zoom in is the same camera.
+    expect(zoomAboutPoint(maxed, viewport, 10, 10, 2)).toBe(maxed);
+  });
+
+  test('pinchCamera: a spread and a squeeze stop at the installed limits', () => {
+    installZoomLimits(HOST);
+    const start = { offsetX: 14, offsetY: -33, zoom: 1.5 };
+    const near = [{ x: 190, y: 300 }, { x: 210, y: 300 }] as const;
+    const far = [{ x: 0, y: 300 }, { x: 400, y: 300 }] as const;
+    // Twenty times apart, then twenty times together, about one midpoint.
+    expect(pinchCamera(start, viewport, near[0], near[1], far[0], far[1]).zoom).toBe(HOST.max);
+    expect(pinchCamera(start, viewport, far[0], far[1], near[0], near[1]).zoom).toBe(HOST.min);
+  });
+
+  test('the fits: a frame, a focus, a page open and a cells-wide open', () => {
+    installZoomLimits(HOST);
+    // A dot frames as close as the camera may come, still centred…
+    const dot = { cellX: 10, cellY: 10, cellWidth: 0, cellHeight: 0 };
+    const dotCamera = computeFrameCellBboxCamera(viewport, dot);
+    expect(dotCamera.zoom).toBe(HOST.max);
+    const centre = worldToScreen(10, 10, dotCamera, viewport);
+    expect(centre.x).toBeCloseTo(viewport.width / 2, 6);
+    expect(centre.y).toBeCloseTo(viewport.height / 2, 6);
+    // …and a sprawl as far out as it may go.
+    const sprawl = { cellX: -500, cellY: -500, cellWidth: 1000, cellHeight: 1000 };
+    expect(computeFrameCellBboxCamera(viewport, sprawl).zoom).toBe(HOST.min);
+    // An opening fit on a focus is that same frame.
+    expect(computeOpeningCamera(viewport, { aspect: 1, focus: dot }).zoom).toBe(HOST.max);
+    // A cells-wide open: one cell across is past the ceiling, a thousand
+    // past the floor.
+    expect(computeCellsWideCamera(viewport, 1, 1, 0).zoom).toBe(HOST.max);
+    expect(computeCellsWideCamera(viewport, 1, 1000, 0).zoom).toBe(HOST.min);
+    // A page open fits a square page at about 0.9: under a floor of 2, 2.
+    installZoomLimits({ min: 2, max: 4 });
+    expect(computeInitialCamera(viewport, 1).zoom).toBe(2);
+    expect(computeOpeningCamera(viewport, { aspect: 1 }).zoom).toBe(2);
+  });
+
+  test('cameraForResizedViewport: a turned tablet stops at the installed limits, the middle held', () => {
+    installZoomLimits(HOST);
+    const upright = makeViewport(820, 1180);
+    const onItsSide = makeViewport(1180, 820);
+    const far: Camera = { offsetX: 90, offsetY: -40, zoom: HOST.min };
+    const turned = cameraForResizedViewport(far, upright, onItsSide);
+    expect(turned.zoom).toBe(HOST.min);
+    const was = screenToWorld(410, 590, far, upright);
+    const now = screenToWorld(590, 410, turned, onItsSide);
+    expect(now.cellX).toBeCloseTo(was.cellX, 9);
+    expect(now.cellY).toBeCloseTo(was.cellY, 9);
+    const near: Camera = { offsetX: 90, offsetY: -40, zoom: HOST.max };
+    expect(cameraForResizedViewport(near, onItsSide, upright).zoom).toBe(HOST.max);
+  });
+
+  test('null puts the editor’s own range back, as the tests’ clear does', () => {
+    installZoomLimits(HOST);
+    installZoomLimits(null);
+    expect(clampZoom(0)).toBe(EDITOR_MIN_ZOOM);
+    expect(clampZoom(1e6)).toBe(EDITOR_MAX_ZOOM);
+    expect(zoomAboutPoint({ offsetX: 0, offsetY: 0, zoom: 1 }, viewport, 30, 40, 1e9).zoom).toBe(EDITOR_MAX_ZOOM);
+    installZoomLimits(HOST);
+    clearZoomLimits();
+    expect(clampZoom(0)).toBe(EDITOR_MIN_ZOOM);
+    expect(clampZoom(1e6)).toBe(EDITOR_MAX_ZOOM);
+  });
+
+  test('the range is copied: changing the object afterwards changes nothing', () => {
+    const limits = { min: 0.5, max: 4 };
+    installZoomLimits(limits);
+    limits.max = 100;
+    expect(clampZoom(50)).toBe(4);
+  });
+
+  test('a range that is not one is refused, and the one installed stands', () => {
+    installZoomLimits(HOST);
+    const bad = [
+      { min: 0, max: 4 }, { min: -1, max: 4 }, { min: 5, max: 4 },
+      { min: Number.NaN, max: 4 }, { min: 0.5, max: Number.POSITIVE_INFINITY },
+    ];
+    for (const limits of bad) expect(() => installZoomLimits(limits)).toThrow(RangeError);
+    expect(clampZoom(1e6)).toBe(HOST.max);
+    expect(clampZoom(0)).toBe(HOST.min);
+  });
+
+  test('no path clamps with the editor’s constants: they are read once, as the default range', () => {
+    // A clamp written with EDITOR_MIN_ZOOM / EDITOR_MAX_ZOOM would ignore a
+    // host's range. Code only: a comment may name them.
+    const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    const NAMED = /\bEDITOR_M(?:IN|AX)_ZOOM\b/;
+    expect(packageSourcesWhere((src) => NAMED.test(code(src)))).toEqual(['editor/src/cameraMath.ts']);
+    const SRC = code(readFileSync(join(__dirname, '..', 'cameraMath.ts'), 'utf8'));
+    // The two declarations, and the default range made of them.
+    expect(SRC.match(new RegExp(NAMED.source, 'g'))).toHaveLength(4);
+    expect(SRC).toContain('Object.freeze({ min: EDITOR_MIN_ZOOM, max: EDITOR_MAX_ZOOM })');
   });
 });
 
