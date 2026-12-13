@@ -1,12 +1,13 @@
 # Review and push everything unpushed
 
 This is the shared text of every project's `/uw-ship` skill; the project's
-`.claude/skills/uw-ship/SKILL.md` is a stub that points here. Run it only
-when the user asks — or, for work the owner has granted an AUTONOMOUS pass
-for, as often as the loop needs ("An autonomous pass", below).
+`.claude/skills/uw-ship/SKILL.md` is a stub that points here. Run it when
+the user asks, and at the end of every agent task: an agent ships its own
+work as an AUTONOMOUS pass, as often as the loop needs ("An autonomous
+pass", below).
 
-Agents commit on `main` and never push (`CLAUDE.shared.md` "Independent
-review and shipping"). This is the one place pushing happens: `npm run
+Nobody pushes by hand (`CLAUDE.shared.md` "Independent review and
+shipping"). This is the one place pushing happens: `npm run
 ship` (`vendor/UnderwayEngine/tooling/ship.js`) runs the checks, ONE
 review of the whole unpushed range as a combined diff, and the push
 (`tooling/gates.md`). Your job is to drive it to a push, taking the
@@ -70,14 +71,15 @@ review is the owner's call.
 
 ## An autonomous pass
 
-Everything above is the owner driving the pass. Where the owner has granted
-an AUTONOMOUS pass for a named piece of work (`CLAUDE.shared.md`
-"Independent review and shipping"; for the shared editor's consolidation,
-`vendor/UnderwayEngine/docs/shared-editor.md` §5), you run the loop yourself
-and do not stop between rounds. Four things change, and nothing else does.
+Everything above is the owner driving the pass. When an agent ships its
+own work, which it does at the end of every task with no grant needed
+(`CLAUDE.shared.md` "Independent review and shipping"), it runs the loop
+itself and does not stop between rounds. Only the orchestrating session
+runs it, once the whole task is committed and green; sub-agents never do.
+Four things change, and nothing else does.
 
 1. **Pass the scope.** `npm run ship -- --autonomous <sha>`, where `<sha>`
-   is the last commit that is NOT the granted work — the base the grant
+   is the commit HEAD was on when your task began — the base your work
    starts after. Ship refuses the pass if the range holds anything older,
    and names it. Take that refusal at its word: a queue with someone else's
    commit in it is not yours to push, so report it and stop.
@@ -109,10 +111,10 @@ and do not stop between rounds. Four things change, and nothing else does.
    `docs/review/`, `.githooks/` or `underway.config.json` to get a range
    through.
 
-Stop and ask the user, even under a grant, for: exit 2 you cannot fix
+Stop and ask the user, even in an autonomous pass, for: exit 2 you cannot fix
 (uncommitted work that is not yours, a submodule off `main`), exit 5 (a
 backend deploy), exit 6 (the push failed), exit 7 (the round cap), a range
-holding a commit from before the grant, or anything that would need one of
+holding a commit from before your task began, or anything that would need one of
 the four "still never" items.
 
 The report is the same, plus: every round's verdict in order, and every
