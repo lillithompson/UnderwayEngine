@@ -19,8 +19,11 @@ review's feedback here.
    refuse. They are not yours to commit: STOP and ask the user to commit or
    stash them. Untracked files are fine; leave them.
 2. Be on `main` in the main checkout, with every parallel agent's branch
-   merged and its worktree removed (`CLAUDE.shared.md` "Parallel agents
-   work in their own branches and worktrees"); never ship from a branch.
+   merged and every worktree and branch the task made removed
+   (`CLAUDE.shared.md` "Parallel agents work in their own branches and
+   worktrees"): `git worktree list` shows only the main checkout and `git
+   branch` only `main`, here and in the submodule. Clean up anything left
+   before going on; never ship from a branch.
    `git fetch origin`; if `origin/main` has commits `main` does not, `git
    pull --rebase`. A conflict: STOP and tell the user.
 3. List what is about to ship: `git log --oneline origin/main..HEAD`, and
@@ -127,6 +130,8 @@ folded into the list of what was pushed.
 
 - what was pushed: `git log --oneline` of the range as pushed (and the
   submodule's), or that nothing was;
+- the worktrees and branches the task removed, with the tip SHA of any
+  branch dropped unmerged, and that none is left;
 - each review round's verdict, the blocking findings and the commit that
   fixed each;
 - the suggestions not taken (also on HEAD's commit message);

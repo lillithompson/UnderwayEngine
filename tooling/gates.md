@@ -254,7 +254,8 @@ on local `main` play the part a PR branch plays elsewhere: nothing reaches
 on its current branch. Agents working in parallel on the same machine are
 the one case where branches earn their keep: each works on a local branch
 in its own worktree, and the orchestrating session merges them back onto
-`main` (rebased, fast-forward only) before `ship` runs
+`main` (rebased, fast-forward only) and removes every worktree and
+branch before `ship` runs
 (`CLAUDE.shared.md` "Parallel agents work in their own branches and
 worktrees"). Those branches are never pushed, and the review still sees
 one range on `main`. Pushed branches would add something only if the

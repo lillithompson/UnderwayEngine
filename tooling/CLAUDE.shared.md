@@ -86,11 +86,26 @@ so no agent's half-finished work, index or test run touches another's.
    --ff-only wip/<package>` on `main`, so the history stays a line of
    commits the review reads as one range. Disjoint file ownership keeps
    conflicts rare; the orchestrating session resolves any that come up.
-5. **Clean up**: once a branch is merged, `git worktree remove <path>` and
-   `git branch -d wip/<package>`. These branches are local only. They are
-   never pushed, and none is left behind when the task ships.
+5. **Clean up everything when the work is done.** Every worktree and
+   branch the task made is removed before the task ends, whether the task
+   ships, stops for the owner or is abandoned:
+   - a merged branch: `git worktree remove <path>`, then `git branch -d
+     wip/<package>`;
+   - a branch that will not be merged (a package dropped or superseded):
+     record its tip SHA in your report so it can be recovered, then `git
+     worktree remove --force <path>` and `git branch -D wip/<package>`;
+   - worktrees the harness made count too: remove any it left behind;
+   - then `git worktree prune`, and check that `git worktree list` shows
+     only the main checkout and `git branch` shows only `main`. Do the same
+     in the submodule (`git -C vendor/UnderwayEngine worktree list` and
+     `branch`).
 
-Ship runs on `main` in the main checkout, after every branch is merged.
+   These branches are local only and never pushed. A worktree or `wip/`
+   branch still standing when a task ends is a bug in that task, and the
+   report says what was removed.
+
+Ship runs on `main` in the main checkout, after every branch is merged and
+cleaned up.
 A single agent working alone, with no other agent writing at the same
 time, works on `main` in the main checkout as usual.
 
