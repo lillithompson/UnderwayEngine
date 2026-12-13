@@ -8,8 +8,9 @@
  * first thing that fails. Nobody pushes by hand: this is run through the
  * `/uw-ship` skill (tooling/skills/ship.md), by the orchestrating agent at
  * the end of its task (an autonomous pass, CLAUDE.shared.md "Independent
- * review and shipping") or by the owner whenever they ask. Shared by every project that vendors the engine; the
- * project's own values come from its underway.config.json (tooling/config.js).
+ * review and shipping") or by the owner whenever they ask. Shared by every
+ * project that vendors the engine; the project's own values come from its
+ * underway.config.json (tooling/config.js).
  *
  *   npm run ship                     # check, review, push origin/main..HEAD
  *   npm run ship -- --backend-live   # …a backend schema change already deployed
@@ -243,8 +244,9 @@ function noteHead() {
  * What the arguments ask for. `--autonomous <sha>` is the scope gate for an
  * agent-driven pass (CLAUDE.shared.md "Independent review and shipping"):
  * the range may hold ONLY commits after `<sha>`, the commit HEAD was on when
- * the agent's task began, so it ships only the agent's own work. Nothing else about the pass changes — the same checks, the
- * same review, the same refusals.
+ * the agent's task began, so it ships only the agent's own work. Nothing
+ * else about the pass changes — the same checks, the same review, the same
+ * refusals.
  */
 function parseArgs(argv) {
   const opts = { backendLive: false, autonomousBase: null };

@@ -35,9 +35,10 @@
  *                                           #   a review that did not run
  *
  * The unit of review is a RANGE of commits judged as one combined diff:
- * agents commit on `main` without pushing, and the owner's review pass
- * (`/uw-ship`, tooling/ship.js) reviews everything unpushed in one session. A
- * single commit is a one-commit range.
+ * agents commit on `main` and push only through the review pass (`/uw-ship`,
+ * tooling/ship.js), run by the orchestrating agent at the end of its task or
+ * by the owner, which reviews everything unpushed in one session. A single
+ * commit is a one-commit range.
  *
  * The pre-push hook (.githooks/pre-push) runs `check --pre-push`: it never
  * starts a review itself, it only refuses an AGENT's push whose commits have
