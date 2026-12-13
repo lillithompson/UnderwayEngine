@@ -262,10 +262,12 @@ describe('a host page', () => {
     expect(submenuHeight('host:anything', { hostPage: { rows: [{ kind: 'segmented' }] } })).toBe(submenuHeight('host:anything'));
   });
 
-  it('grows by a slider row for each slider and hue row the host lists', () => {
+  it('grows by a slider row for each slider, hue row and fade row the host lists', () => {
     const bare = submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'switch' }] } });
     expect(submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'switch' }, { kind: 'slider' }, { kind: 'color' }] } }))
       .toBe(bare + 2 * (ROW_SLIDER + ROW_GAP));
+    expect(submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'switch' }, { kind: 'fade' }] } }))
+      .toBe(bare + ROW_SLIDER + ROW_GAP);
   });
 
   it('counts a stroke row as the Border page’s Width and Dash, and its hue row when it carries a colour', () => {

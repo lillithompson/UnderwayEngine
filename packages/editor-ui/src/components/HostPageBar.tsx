@@ -7,7 +7,7 @@ import {
 } from '../theme';
 import { AppModal } from './AppModal';
 import { BorderBar } from './BorderBar';
-import { ActionRow, BarBody, ColorSliderRow, SegmentedRow, SliderRow, SwitchRow } from './effectBar';
+import { ActionRow, BarBody, ColorSliderRow, FadeSliderRow, SegmentedRow, SliderRow, SwitchRow } from './effectBar';
 import { SwatchStateRow } from './SwatchStateRow';
 
 // A HOST page of the Edit sheet (adapter's HostPage): a page the host
@@ -75,6 +75,7 @@ export function HostRow({ row, page, model }: { row: HostRowModel; page: string;
         <SliderRow
           label={row.label}
           value={row.value}
+          checker={row.checker}
           apply={(t, committed) => model.onRowSlider?.(page, row.key, t, committed)}
           readout={{
             text: row.readout,
@@ -104,6 +105,17 @@ export function HostRow({ row, page, model }: { row: HostRowModel; page: string;
           label={row.label}
           color={row.color}
           onColor={(c, committed) => model.onColor?.(page, row.key, c, committed)}
+          onOpenPicker={() => model.onPickColor?.(page, row.key)}
+        />
+      );
+    case 'fade':
+      return (
+        <FadeSliderRow
+          label={row.label}
+          value={row.value}
+          color={row.color}
+          from={row.from}
+          apply={(t, committed) => model.onRowSlider?.(page, row.key, t, committed)}
           onOpenPicker={() => model.onPickColor?.(page, row.key)}
         />
       );

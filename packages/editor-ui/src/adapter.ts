@@ -29,8 +29,9 @@ import type React from 'react';
 export type HostRowModel =
   /** A slider on the page's own range: `value` is the handle's position
    *  0..1 and `readout` the words beside it. A typed number comes back
-   *  through `typedRowPosition`. */
-  | { kind: 'slider'; key: string; label: string; value: number; readout: string }
+   *  through `typedRowPosition`. `checker` lays the alpha checkerboard
+   *  under its ramp, as the panel's own Opacity rows do: an opacity. */
+  | { kind: 'slider'; key: string; label: string; value: number; readout: string; checker?: boolean }
   | { kind: 'segmented'; key: string; label: string;
       options: readonly { value: string; label: string; icon?: string }[]; value: string }
   /** An on/off setting. */
@@ -39,6 +40,14 @@ export type HostRowModel =
    *  handle moves, and a trailing circle that opens the host's picker
    *  (`onColor`, `onPickColor`). */
   | { kind: 'color'; key: string; label: string; color: RGBLike }
+  /** The Opacity page's Fade row pointed at colours of the host's own: how
+   *  far toward `color`, the target its trailing circle shows, with the
+   *  track a ramp from `from` (what the host draws in now) to the target.
+   *  The amount reports through `onRowSlider`, and the circle asks for the
+   *  target through `onPickColor`, both under this row's key. Like the
+   *  panel's own row it is the host's to measure from where the page
+   *  opened (`onPageChange`). */
+  | { kind: 'fade'; key: string; label: string; value: number; color: RGBLike; from?: RGBLike }
   /** A line's Width and Dash — the Border page's rows pointed at a line of
    *  the host's own (a bot's pen), with no Position (a pen has no inside
    *  to align to) and, given a colour, the hue row under Dash. Reports

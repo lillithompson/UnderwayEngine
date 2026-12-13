@@ -47,3 +47,23 @@ describe('the host hears which of its pages is up (HostPagesModel.onPageChange)'
     expect(PANEL).toMatch(/useEffect\(\(\) => \{\s*hostPagesRef\.current\?\.onPageChange\?\.\(openHostPage\);\s*\}, \[openHostPage\]\);/);
   });
 });
+
+describe('the panel’s own Opacity rows on a host page (the slider’s checker, the fade row)', () => {
+  it('declares a checker on the slider and a fade row beside the hue row', () => {
+    expect(ADAPTER).toContain("| { kind: 'slider'; key: string; label: string; value: number; readout: string; checker?: boolean }");
+    expect(ADAPTER).toContain("| { kind: 'fade'; key: string; label: string; value: number; color: RGBLike; from?: RGBLike }");
+  });
+
+  it('hands a slider’s checker to the row the panel’s Opacity pages draw', () => {
+    expect(BAR).toMatch(/<SliderRow\s+label=\{row\.label\}\s+value=\{row\.value\}\s+checker=\{row\.checker\}/);
+  });
+
+  it('draws a fade row as the Opacity page’s Fade row, reporting under its own key', () => {
+    const fade = BAR.slice(BAR.indexOf("case 'fade':"), BAR.indexOf("case 'stroke':", BAR.indexOf("case 'fade':")));
+    expect(fade).toContain('<FadeSliderRow');
+    expect(fade).toContain('color={row.color}');
+    expect(fade).toContain('from={row.from}');
+    expect(fade).toContain('apply={(t, committed) => model.onRowSlider?.(page, row.key, t, committed)}');
+    expect(fade).toContain('onOpenPicker={() => model.onPickColor?.(page, row.key)}');
+  });
+});

@@ -724,12 +724,13 @@ export function hostPageHeight(page: HostPageShape | undefined): number {
 
 /** Each host row's height by its kind: a stroke row is the Border page's
  *  Width and Dash sliders, and its hue row when it carries a colour; a
- *  hue row and a slider stand alike; an actions row is a segmented row. */
+ *  hue row, a fade row and a slider stand alike; an actions row is a
+ *  segmented row. */
 export function hostRowHeights(rows: readonly HostRowShape[]): number[] {
   const out: number[] = [];
   for (const row of rows) {
     switch (row.kind) {
-      case 'slider': case 'color': out.push(ROW_SLIDER); break;
+      case 'slider': case 'color': case 'fade': out.push(ROW_SLIDER); break;
       case 'stroke': out.push(ROW_SLIDER, ROW_SLIDER, ...(row.colored ? [ROW_SLIDER] : [])); break;
       case 'switch': out.push(ROW_SWITCH); break;
       case 'cards': out.push(ROW_CARDS); break;
