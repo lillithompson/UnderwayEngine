@@ -30,14 +30,15 @@
  *   … review.js override <a..b> <reason…>  # the AGENT's recorded
  *                                           #   disagreement with a review
  *                                           #   that refused this range —
- *                                           #   only where the owner has
- *                                           #   granted it, and never a way
- *                                           #   past a review that did not run
+ *                                           #   in an agent's autonomous
+ *                                           #   pass, and never a way past
+ *                                           #   a review that did not run
  *
  * The unit of review is a RANGE of commits judged as one combined diff:
- * agents commit on `main` without pushing, and the owner's review pass
- * (`/uw-ship`, tooling/ship.js) reviews everything unpushed in one session. A
- * single commit is a one-commit range.
+ * agents commit on `main` and push only through the review pass (`/uw-ship`,
+ * tooling/ship.js), run by the orchestrating agent at the end of its task or
+ * by the owner, which reviews everything unpushed in one session. A single
+ * commit is a one-commit range.
  *
  * The pre-push hook (.githooks/pre-push) runs `check --pre-push`: it never
  * starts a review itself, it only refuses an AGENT's push whose commits have
@@ -757,8 +758,8 @@ function blockingFindings(text) {
  * the review this disagrees with, which ship quotes on the pushed commit.
  *
  * An override is the agent's recorded disagreement with a review that ran
- * and requested changes — allowed only where the owner has granted it for a
- * named piece of work (CLAUDE.shared.md "Independent review and shipping").
+ * and requested changes — available in the autonomous pass every agent runs
+ * to ship its own work (CLAUDE.shared.md "Independent review and shipping").
  * It is deliberately NOT an owner accept: `accept` needs a terminal and
  * clears a range with no review at all, where this needs a review that
  * already refused, so an override can never be a way AROUND the reviewer,

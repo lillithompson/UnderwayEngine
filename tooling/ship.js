@@ -5,16 +5,18 @@
  * The review pass (tooling/gates.md): ship everything committed on `main` and
  * not yet pushed — the checks (G1), ONE independent review of the whole
  * unpushed range as a combined diff (G2), then the push, stopping at the
- * first thing that fails. Agents commit on `main` and never push; the owner
- * runs this through the `/uw-ship` skill (tooling/skills/ship.md) when enough
- * has accrued. Shared by every project that vendors the engine; the
- * project's own values come from its underway.config.json (tooling/config.js).
+ * first thing that fails. Nobody pushes by hand: this is run through the
+ * `/uw-ship` skill (tooling/skills/ship.md), by the orchestrating agent at
+ * the end of its task (an autonomous pass, CLAUDE.shared.md "Independent
+ * review and shipping") or by the owner whenever they ask. Shared by every
+ * project that vendors the engine; the project's own values come from its
+ * underway.config.json (tooling/config.js).
  *
  *   npm run ship                     # check, review, push origin/main..HEAD
  *   npm run ship -- --backend-live   # …a backend schema change already deployed
  *   npm run ship -- --autonomous <sha>
- *                                    # an AGENT-driven pass, for work the
- *                                    #   owner granted one: the range may
+ *                                    # an AGENT-driven pass, which every
+ *                                    #   agent task ends with: the range may
  *                                    #   hold only commits after <sha>
  *
  * It refuses, before running anything:
@@ -22,8 +24,9 @@
  *     test the working tree, not what is pushed);
  *   - under `--autonomous <sha>`, a range holding any commit that is not
  *     after `<sha>`: an agent's commits carry the owner's name, so the only
- *     checkable reading of "the work I was granted" is the boundary it
- *     starts at, and what gets PUSHED is the whole range either way;
+ *     checkable reading of "the work I did" is the boundary it starts at
+ *     (the commit HEAD was on when the task began), and what gets PUSHED is
+ *     the whole range either way;
  *   - a review round past the cap (ROUND_CAP, three). The skill has always
  *     said three; here it is a refusal, because prose is a gate only while a
  *     person is reading it and a loop will otherwise go round again on a
@@ -240,9 +243,10 @@ function noteHead() {
 /**
  * What the arguments ask for. `--autonomous <sha>` is the scope gate for an
  * agent-driven pass (CLAUDE.shared.md "Independent review and shipping"):
- * the range may hold ONLY commits after `<sha>`, the work the owner granted
- * the pass for. Nothing else about the pass changes — the same checks, the
- * same review, the same refusals.
+ * the range may hold ONLY commits after `<sha>`, the commit HEAD was on when
+ * the agent's task began, so it ships only the agent's own work. Nothing
+ * else about the pass changes — the same checks, the same review, the same
+ * refusals.
  */
 function parseArgs(argv) {
   const opts = { backendLive: false, autonomousBase: null };
@@ -252,7 +256,7 @@ function parseArgs(argv) {
     if (arg === '--autonomous') {
       opts.autonomousBase = argv[++i];
       if (!opts.autonomousBase || opts.autonomousBase.startsWith('--')) {
-        refuse('--autonomous needs the commit the granted work starts after: ship --autonomous <sha>');
+        refuse('--autonomous needs the commit the task\'s work starts after: ship --autonomous <sha>');
       }
       continue;
     }
@@ -285,27 +289,27 @@ function ship(argv) {
   // agent happens to have written, and an agent's commits carry the owner's
   // name — so "only my own work" cannot be read off the authorship. What can
   // be checked is the boundary: every commit about to be pushed must be one
-  // of the commits after the granted base.
+  // of the commits after the task's base.
   if (opts.autonomousBase) {
     const base = git(['rev-parse', opts.autonomousBase]);
     // The base must be BEHIND HEAD, or the gate passes trivially: a sha off
-    // another branch makes `base..HEAD` the whole history, `granted` holds
+    // another branch makes `base..HEAD` the whole history, `mine` holds
     // every unpushed commit and nothing is ever "outside". A gate whose
     // check can be satisfied by naming the wrong commit is not a gate.
     if (spawnSync('git', ['merge-base', '--is-ancestor', base, 'HEAD']).status !== 0) {
       refuse(
         `--autonomous ${opts.autonomousBase} (${base.slice(0, 9)}) is not an ancestor of HEAD, `
-        + 'so it bounds nothing: the base is the last commit BEFORE the granted work, on this branch',
+        + 'so it bounds nothing: the base is the commit HEAD was on when the task began, on this branch',
       );
     }
-    const granted = new Set(git(['rev-list', `${base}..HEAD`]).split('\n').filter(Boolean));
-    const outside = git(['rev-list', range]).split('\n').filter(Boolean).filter((sha) => !granted.has(sha));
+    const mine = new Set(git(['rev-list', `${base}..HEAD`]).split('\n').filter(Boolean));
+    const outside = git(['rev-list', range]).split('\n').filter(Boolean).filter((sha) => !mine.has(sha));
     if (outside.length) {
       const shown = outside.slice(0, 5).map((sha) => `  ${git(['log', '-1', '--format=%h %s', sha])}`);
       refuse(
-        `--autonomous was granted from ${base.slice(0, 9)}, but ${outside.length} commit(s) in the push `
+        `--autonomous starts from ${base.slice(0, 9)}, but ${outside.length} commit(s) in the push `
         + `predate it:\n${shown.join('\n')}${outside.length > 5 ? `\n  …and ${outside.length - 5} more` : ''}\n`
-        + 'An autonomous pass ships only the work it was granted for. Hand this range to the owner.',
+        + 'An autonomous pass ships only the task\'s own work. Hand this range to the owner.',
       );
     }
   }

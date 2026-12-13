@@ -2,9 +2,10 @@
 
 Every commit that reaches a project's `origin/main` has passed these. They
 exist because most of this code is written by agents working straight on
-`main`, and an agent reviewing its own work agrees with itself. Agents
-commit and never push; the gates run once, over everything unpushed, when
-the owner runs the review pass (`/uw-ship`, see "Shipping"). Adapted from the
+`main`, and an agent reviewing its own work agrees with itself. Nobody
+pushes by hand; the gates run once, over everything unpushed, when the
+review pass runs (`/uw-ship`, see "Shipping") — at the end of an agent's
+task, or when the owner asks. Adapted from the
 4S project's gates (github.com/dreel/4s, `docs/gates.md`), cut down for
 private, single-owner repositories: there are no PRs, no outside
 contributors and no RFCs, so the gate sits at the commit and the push, not
@@ -160,7 +161,8 @@ skipped it. Nothing on the server re-runs the review: it is a local
 gate, and `git push --no-verify` gets past it. Agents never use
 `--no-verify`. It is a guardrail, not a security boundary: it reads the
 pushing shell's environment, so an agent that unset `CLAUDECODE` would
-get past it too — the rule that agents never push is what holds them,
+get past it too — the rule that agents push only through `ship` is what
+holds them,
 and the hook catches the honest mistake.
 
 **Disagreeing with a review.** Reviewers are wrong sometimes. The owner,
@@ -174,9 +176,9 @@ node vendor/UnderwayEngine/tooling/review.js accept <sha> <reason>           # o
 It asks for confirmation and refuses to run without an interactive terminal,
 which an agent's shell does not have. The reason is kept beside the review.
 
-An AGENT disagreeing has a different path, and only where the owner has
-granted an autonomous pass (`CLAUDE.shared.md` "Independent review and
-shipping"):
+An AGENT disagreeing has a different path, in the autonomous pass every
+agent runs to ship its own work (`CLAUDE.shared.md` "Independent review
+and shipping"):
 
 ```sh
 node vendor/UnderwayEngine/tooling/review.js override <base>..<tip> <reason>
@@ -200,11 +202,11 @@ prompt: run the pass often enough that the combined diff stays readable.
 
 ## Shipping
 
-Agents commit on `main` and **never push** — unless the owner has granted
-an autonomous pass for a named piece of work, which is the one exception
-and is described in `CLAUDE.shared.md` and recorded with the work.
-Otherwise changes accrue locally until
-the owner runs the review pass: the `/uw-ship` skill (the project's stub in
+Agents commit on `main` and **never push by hand**. When its task is done,
+the orchestrating agent session runs the review pass itself as an
+autonomous pass (`CLAUDE.shared.md`); sub-agents never do. The owner can
+run the same pass whenever they choose. The review pass is
+the `/uw-ship` skill (the project's stub in
 `.claude/skills/uw-ship/SKILL.md`, which follows `tooling/skills/ship.md`),
 which drives `npm run ship` (`tooling/ship.js`) to a push and takes the
 review's feedback. `ship` runs G1, then G2 over everything unpushed, then
@@ -216,7 +218,7 @@ commit not on its `main`, with a change to the backend's wire schema
 unless `--backend-live` says the backend is deployed — the server goes
 first — at a review round past the cap on a range nothing has cleared
 (three; exit 7), and, under `--autonomous <sha>`, with a range holding any
-commit older than the granted base.
+commit older than the given base.
 
 On a failed check or a `changes-requested` review, the skill fixes each
 failure or blocking finding in new commits on top — never rewriting the
@@ -248,12 +250,17 @@ Judgment: a doc the change made false or left incomplete blocks the review
 
 The review is per range and the gate is at the push, so unpushed commits
 on local `main` play the part a PR branch plays elsewhere: nothing reaches
-`origin/main` without a pass. Agents work in the checkout on its current
-branch; no branches, worktrees or copies unless the owner asks
-(`CLAUDE.shared.md` "Github"). Branches would add something only if the
+`origin/main` without a pass. An agent working alone works in the checkout
+on its current branch. Agents working in parallel on the same machine are
+the one case where branches earn their keep: each works on a local branch
+in its own worktree, and the orchestrating session merges them back onto
+`main` (rebased, fast-forward only) and removes every worktree and
+branch before `ship` runs
+(`CLAUDE.shared.md` "Parallel agents work in their own branches and
+worktrees"). Those branches are never pushed, and the review still sees
+one range on `main`. Pushed branches would add something only if the
 review had to run on the server as a merge check (which needs PRs and an
-API key in CI), or if several agents worked at once and needed to stay out
-of each other's way.
+API key in CI).
 
 ## Changing the gates
 

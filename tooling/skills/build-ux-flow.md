@@ -25,7 +25,9 @@ project has not routed. The one thing this skill sends there is the findings,
 where the project logs them in its bug database (§5a), and it sends them with
 the project's own command, never from a flow. Commit each finished flow on
 `main`, staging only the files it touched, and never push; the ship pass does
-(`CLAUDE.shared.md`, "Github"). Never create a branch.
+(`CLAUDE.shared.md`, "Github"). Never create a branch, except as a
+parallel agent in its own worktree (`CLAUDE.shared.md`, "Parallel agents
+work in their own branches and worktrees").
 
 ## The project's values
 

@@ -364,18 +364,18 @@ describe('ship.js in a scratch repository', () => {
 
   // --autonomous <sha>: the scope gate for an agent-driven pass. An agent's
   // commits carry the owner's name, so the boundary is the only checkable
-  // reading of "the work I was granted" — and the push takes the whole range
+  // reading of "the work I did" — and the push takes the whole range
   // either way, which is what makes the check necessary rather than polite.
   describe('--autonomous', () => {
-    it('needs the base it was granted from', () => {
+    it('needs the base the task started from', () => {
       commit('b.txt', 'b');
       expect([ship('--autonomous').status, ship('--autonomous').stderr])
         .toEqual([2, expect.stringContaining('needs the commit')]);
       expect(ship('--autonomous', '--backend-live').stderr).toContain('needs the commit');
     });
 
-    it('refuses a range holding a commit from before the grant, and names it', () => {
-      // The base is the last commit that is NOT the granted work — the pass
+    it('refuses a range holding a commit from before the task, and names it', () => {
+      // The base is the commit HEAD was on when the task began — the pass
       // ships what comes AFTER it. So an unpushed commit older than the base
       // is someone else's and stops the pass, named so the report can quote it.
       const earlier = commit('earlier.txt', 'not mine');
@@ -387,13 +387,13 @@ describe('ship.js in a scratch repository', () => {
       expect(r.stderr).not.toContain('write mine.txt');
     });
 
-    it('lets a range entirely after the grant through to the checks', () => {
-      const granted = git('rev-parse', 'HEAD');
+    it('lets a range entirely after the base through to the checks', () => {
+      const base = git('rev-parse', 'HEAD');
       commit('mine.txt', 'mine');
       commit('mine2.txt', 'mine too');
       // Past the scope gate the next thing ship does is run the checks; a
       // stub npm first on PATH fails them deterministically.
-      const r = spawnSync('node', [SHIP, '--autonomous', granted], {
+      const r = spawnSync('node', [SHIP, '--autonomous', base], {
         cwd: dir, env: stubbedNpm(), encoding: 'utf8',
       });
       expect(r.status).toBe(1);
@@ -403,8 +403,8 @@ describe('ship.js in a scratch repository', () => {
 
     it('refuses a base that is not an ancestor of HEAD, which bounds nothing', () => {
       // The hole this closes: `base..HEAD` for a sha off another branch is
-      // the whole history, so `granted` holds every unpushed commit and
-      // nothing is ever outside the grant.
+      // the whole history, so `mine` holds every unpushed commit and
+      // nothing is ever outside the task.
       git('checkout', '-q', '-b', 'elsewhere');
       const offBranch = commit('other.txt', 'other');
       git('checkout', '-q', 'main');
@@ -415,10 +415,10 @@ describe('ship.js in a scratch repository', () => {
     });
 
     it('changes nothing else: the same refusals still apply', () => {
-      const granted = git('rev-parse', 'HEAD');
+      const base = git('rev-parse', 'HEAD');
       commit('b.txt', 'b');
       git('checkout', '-q', '-b', 'side');
-      expect(ship('--autonomous', granted).status).toBe(2);
+      expect(ship('--autonomous', base).status).toBe(2);
     });
   });
 
