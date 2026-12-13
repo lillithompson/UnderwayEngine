@@ -502,6 +502,7 @@ describe('the seam’s declarations', () => {
       onPointerMove: (x, y) => { seen.push(`move ${x},${y}`); },
       onPointerUp: (_x, _y, end) => { seen.push(`up ${end}`); },
       holdOpensMenu: () => true,
+      onHold: (x, y) => x === y,
       previewSelectionEntry: (ids, entry) => {
         // The gate is the HOST's: it reads the ids and only then builds.
         if (entry === null) { seen.push('preview none'); return; }
@@ -526,6 +527,9 @@ describe('the seam’s declarations', () => {
     // claim.
     for (const end of ends) hooks.onPointerUp!(0, 0, end);
     expect(hooks.holdOpensMenu!()).toBe(true);
+    // A hold the host takes, or leaves to the press's tool.
+    expect(hooks.onHold!(3, 3)).toBe(true);
+    expect(hooks.onHold!(3, 4)).toBe(false);
     // The ids and a THUNK, not a built entry: a gesture over nothing of the
     // host's never costs it a reducer pass (the fifth widening, §4.3).
     let built = 0;
@@ -686,6 +690,46 @@ describe('the surface’s half of the claim', () => {
     expect(SRC).toContain('if (hooks.holdOpensMenu?.()) {');
     expect(SRC).toContain("hooks.onPointerUp?.(pt.x, pt.y, 'cancel');");
     expect(SRC).toContain('if (isHostId(frontPick)) armLongPress(pt);');
+  });
+
+  test('a hold the host may take is armed on a press nothing claimed, after every gate', () => {
+    // Tessie's tile properties (canvasHooks.ts `onHold`): a press the
+    // hooks claimed, the input lock, a done page and the caret each return
+    // before it, and every tool's press after it.
+    const down = SRC.indexOf('const onPointerDown = (e: React.PointerEvent) => {');
+    const arm = SRC.indexOf('    armHostHold(pt);\n', down);
+    expect(arm).toBeGreaterThan(down);
+    for (const before of [
+      "if (offerClaim('press', pt, e)) return;",
+      'if (propsRef.current.inputLocked) {',
+      'if (propsRef.current.onEditWhileDone) {',
+      'if (seekCaretAt(e, pt)) {',
+    ]) {
+      const at = SRC.indexOf(before, down);
+      expect(at).toBeGreaterThan(down);
+      expect(at).toBeLessThan(arm);
+    }
+    expect(SRC.indexOf('if (!propsRef.current.session.activeTool) {', down)).toBeGreaterThan(arm);
+    expect(SRC.split('armHostHold(pt);')).toHaveLength(2);
+  });
+
+  test('the host’s hold runs on the menu’s own timer, and a hold it takes drops the press', () => {
+    const begin = SRC.indexOf('const armHostHold = (pt: { x: number; y: number }) => {');
+    expect(begin).toBeGreaterThan(0);
+    const body = SRC.slice(begin, SRC.indexOf('\n  };\n', begin));
+    // The regular long press's timer: every path that disarms the menu's
+    // hold (a move, a second finger, the release) disarms this one, and a
+    // grab arming the menu replaces it.
+    expect(body).toContain('longPressTimerRef.current = setTimeout(() => {');
+    expect(body).toContain('}, LONG_PRESS_MS);');
+    // Asked, and only a yes takes the press: what it was doing is dropped
+    // as a cancel drops it, and the rest of it does nothing.
+    expect(body).toContain('if (propsRef.current.gestures?.onHold?.(pt.x, pt.y) !== true) return;');
+    expect(body).toContain('dropGestureLeftovers(gestureRef.current);');
+    expect(body).toContain("gestureRef.current = { mode: 'idle' };");
+    const arm = SRC.indexOf('const armLongPress = (pt: { x: number; y: number }, abandon?: () => void) => {');
+    expect(SRC.slice(arm, SRC.indexOf('\n  };\n', arm)))
+      .toContain('if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);');
   });
 
   test('a claimed pointer’s moves and all three endings go to the hooks', () => {

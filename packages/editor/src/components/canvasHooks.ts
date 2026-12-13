@@ -156,6 +156,23 @@ export interface GestureHooks {
    *  cover most of its body, and a bot is all of itself. */
   holdOpensMenu?: () => boolean;
   /**
+   * A stationary HOLD on a press the hooks did not claim: asked once such
+   * a press has stood still for the radial menu's own time (one finger,
+   * no movement at all, held LONG_PRESS_MS). A press that armed the
+   * radial menu — a grabbed node, whose hold is the menu's — is never
+   * asked, nor is one the input lock, a done page or the text caret took.
+   * True takes the press: the surface drops what its own gesture for it
+   * was doing, as a pointercancel would (a draft cleared, a marquee put
+   * away, a drag put back), and the rest of the press — its moves, its
+   * release — does nothing. False leaves the press to its tool.
+   *
+   * Tessie's: a hold anywhere on a tile opens that tile's own properties,
+   * whatever tool is armed. A press is otherwise the tool's from the
+   * moment it lands, and a claim at the press would have to take every
+   * press to find the few that are holds.
+   */
+  onHold?: (x: number, y: number) => boolean;
+  /**
    * A gesture in flight — a multi-selection's drag, twist or corner
    * resize, or the drag of ONE node (DrawBot's report 7e12c860) — and the
    * entry its release would commit, so a host layer can draw the

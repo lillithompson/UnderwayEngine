@@ -1945,6 +1945,29 @@ export function CanvasSurface({
     }, SUPER_LONG_PRESS_MS);
   };
 
+  /** Arm the host's hold (canvasHooks.ts `onHold`) on a press nothing
+   *  claimed. It runs on the regular long press's own timer, so every
+   *  path that disarms the menu's hold disarms it too — any movement, a
+   *  second finger, the release — and a grab that arms the menu
+   *  (`armLongPress`) replaces it: a hold on a grabbed node is the
+   *  menu's. On fire the host is asked; a hold it takes ends what the
+   *  press was doing, as a pointercancel would, and leaves the press
+   *  idle, so its moves and its release do nothing. */
+  const armHostHold = (pt: { x: number; y: number }) => {
+    if (!propsRef.current.gestures?.onHold) return;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      if (propsRef.current.gestures?.onHold?.(pt.x, pt.y) !== true) return;
+      if (superLongPressTimerRef.current) {
+        clearTimeout(superLongPressTimerRef.current);
+        superLongPressTimerRef.current = null;
+      }
+      dropGestureLeftovers(gestureRef.current);
+      gestureRef.current = { mode: 'idle' };
+    }, LONG_PRESS_MS);
+  };
+
   // Clear any pending long-press timers on unmount.
   useEffect(() => () => {
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
@@ -5060,6 +5083,11 @@ export function CanvasSurface({
       gestureRef.current = { mode: 'idle' };
       return;
     }
+
+    // A hold the host may take (canvasHooks.ts `onHold`), on every press
+    // from here on, whatever it begins below: a grab that arms the radial
+    // menu takes the timer back.
+    armHostHold(pt);
 
     // No tool active: the canvas is view-only. Fall straight through to the
     // camera pan below — before the crop and tool branches, so nothing on the
