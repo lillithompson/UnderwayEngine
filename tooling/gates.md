@@ -250,12 +250,16 @@ Judgment: a doc the change made false or left incomplete blocks the review
 
 The review is per range and the gate is at the push, so unpushed commits
 on local `main` play the part a PR branch plays elsewhere: nothing reaches
-`origin/main` without a pass. Agents work in the checkout on its current
-branch; no branches, worktrees or copies unless the owner asks
-(`CLAUDE.shared.md` "Github"). Branches would add something only if the
+`origin/main` without a pass. An agent working alone works in the checkout
+on its current branch. Agents working in parallel on the same machine are
+the one case where branches earn their keep: each works on a local branch
+in its own worktree, and the orchestrating session merges them back onto
+`main` (rebased, fast-forward only) before `ship` runs
+(`CLAUDE.shared.md` "Parallel agents work in their own branches and
+worktrees"). Those branches are never pushed, and the review still sees
+one range on `main`. Pushed branches would add something only if the
 review had to run on the server as a merge check (which needs PRs and an
-API key in CI), or if several agents worked at once and needed to stay out
-of each other's way.
+API key in CI).
 
 ## Changing the gates
 

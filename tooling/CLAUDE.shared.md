@@ -56,17 +56,43 @@ run at the same time, and runs them at the same time:
 A sub-agent knows only its brief. Brief it as a peer: the goal, the files
 it owns and may not go beyond, the contracts it must honour, what has
 already been ruled out, the commands that must pass (`npm test`, `npm run
-typecheck`, and any the project adds), and what its report must say. Tell
-it to commit its own files by name on the current branch and **never to
-push**; only the orchestrating session ships. Read every report, apply the
-integrator's edits, run the full checks yourself, and fix what the
-packages left red before you ship.
+typecheck`, and any the project adds), the branch and worktree it works in,
+and what its report must say. Tell it to commit its own files by name on
+its branch and **never to push**; only the orchestrating session ships.
+Read every report, merge the branches, apply the integrator's edits, run
+the full checks yourself, and fix what the packages left red before you
+ship.
 
-Sub-agents share this checkout. They stage and commit only their own files
-by name, so their commits never carry each other's work. If git reports
-that `index.lock` exists, wait and try again; never delete the lock. A test
-failure in a file another package owns is reported to the integrator, not
-fixed.
+**Parallel agents work in their own branches and worktrees.** Whenever
+two or more agents change files at the same time on the same machine,
+each one that writes gets its own local branch in its own `git worktree`,
+so no agent's half-finished work, index or test run touches another's.
+(A read-only sub-agent, one that only explores or reviews, needs neither.)
+
+1. **Create one per package**, from the current `main`, outside the
+   repository's directory: `git worktree add
+   ../<repo>.worktrees/<package> -b wip/<package> main`. Where the harness
+   offers worktree isolation for a sub-agent (Claude Code's Agent tool,
+   `isolation: "worktree"`), use that instead; it does the same thing.
+2. **Set the worktree up before work starts**: `git submodule update
+   --init` and `npm install` inside it. A fresh worktree has neither the
+   engine checked out nor `node_modules`.
+3. **The engine is not edited in a worktree.** A change to the submodule
+   is made in the main checkout, on the submodule's `main`, by the
+   orchestrating session (see "Submodule" below), never by two agents at
+   once. A package that needs one describes it in its report.
+4. **Merge back in the main checkout, one branch at a time**: rebase the
+   branch onto `main` (`git -C <worktree> rebase main`), then `git merge
+   --ff-only wip/<package>` on `main`, so the history stays a line of
+   commits the review reads as one range. Disjoint file ownership keeps
+   conflicts rare; the orchestrating session resolves any that come up.
+5. **Clean up**: once a branch is merged, `git worktree remove <path>` and
+   `git branch -d wip/<package>`. These branches are local only. They are
+   never pushed, and none is left behind when the task ships.
+
+Ship runs on `main` in the main checkout, after every branch is merged.
+A single agent working alone, with no other agent writing at the same
+time, works on `main` in the main checkout as usual.
 
 **When to stop and ask.** Only when going on would be wrong or could not be
 undone, and the answer is genuinely the owner's:
@@ -90,7 +116,10 @@ Everything else is decided, recorded in the report, and done.
 Do not add Co-Authored-By or any author attribution lines to commit
 messages. Work on the current branch (normally `main`) in this checkout.
 Never create a branch, a `git worktree`, or a copy or clone of the
-repository unless the user asks for one.
+repository unless the user asks for one, with one exception: parallel
+agents on the same machine each work in their own local branch and
+worktree, made and cleaned up as "Parallel agents work in their own
+branches and worktrees" above says.
 
 **Every finished change is committed, and pushed only through the review
 pass**: commit it on the current branch (one change per commit, staging

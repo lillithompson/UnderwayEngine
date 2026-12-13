@@ -18,9 +18,11 @@ review's feedback here.
 1. `git status --short`. Uncommitted changes to tracked files make ship
    refuse. They are not yours to commit: STOP and ask the user to commit or
    stash them. Untracked files are fine; leave them.
-2. Be on `main` (never create a branch). `git fetch origin`; if
-   `origin/main` has commits `main` does not, `git pull --rebase`. A
-   conflict: STOP and tell the user.
+2. Be on `main` in the main checkout, with every parallel agent's branch
+   merged and its worktree removed (`CLAUDE.shared.md` "Parallel agents
+   work in their own branches and worktrees"); never ship from a branch.
+   `git fetch origin`; if `origin/main` has commits `main` does not, `git
+   pull --rebase`. A conflict: STOP and tell the user.
 3. List what is about to ship: `git log --oneline origin/main..HEAD`, and
    the same with `-C vendor/UnderwayEngine`. Nothing there: say so and stop.
 
