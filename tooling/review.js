@@ -30,9 +30,9 @@
  *   … review.js override <a..b> <reason…>  # the AGENT's recorded
  *                                           #   disagreement with a review
  *                                           #   that refused this range —
- *                                           #   only where the owner has
- *                                           #   granted it, and never a way
- *                                           #   past a review that did not run
+ *                                           #   in an agent's autonomous
+ *                                           #   pass, and never a way past
+ *                                           #   a review that did not run
  *
  * The unit of review is a RANGE of commits judged as one combined diff:
  * agents commit on `main` without pushing, and the owner's review pass
@@ -757,8 +757,8 @@ function blockingFindings(text) {
  * the review this disagrees with, which ship quotes on the pushed commit.
  *
  * An override is the agent's recorded disagreement with a review that ran
- * and requested changes — allowed only where the owner has granted it for a
- * named piece of work (CLAUDE.shared.md "Independent review and shipping").
+ * and requested changes — available in the autonomous pass every agent runs
+ * to ship its own work (CLAUDE.shared.md "Independent review and shipping").
  * It is deliberately NOT an owner accept: `accept` needs a terminal and
  * clears a range with no review at all, where this needs a review that
  * already refused, so an override can never be a way AROUND the reviewer,

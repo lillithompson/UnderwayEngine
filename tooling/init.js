@@ -46,8 +46,7 @@ const HOOKS_PATH = 'git config core.hooksPath .githooks || true';
 
 const SKILL_STUB = `---
 name: uw-ship
-description: The review pass — run the checks and one independent review over every unpushed commit on main, fix what the review finds in new commits on top, and push. Only when the user asks to run it.
-disable-model-invocation: true
+description: The review pass — run the checks and one independent review over every unpushed commit on main, fix what the review finds in new commits on top, and push. Run it when the user asks, and at the end of every agent task, once all its work is committed and green (an autonomous pass); sub-agents never run it.
 ---
 
 # Review and push everything unpushed

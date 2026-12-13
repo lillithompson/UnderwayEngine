@@ -96,9 +96,10 @@ so no agent's half-finished work, index or test run touches another's.
      worktree remove --force <path>` and `git branch -D wip/<package>`;
    - worktrees the harness made count too: remove any it left behind;
    - then `git worktree prune`, and check that `git worktree list` shows
-     only the main checkout and `git branch` shows only `main`. Do the same
-     in the submodule (`git -C vendor/UnderwayEngine worktree list` and
-     `branch`).
+     no worktree the task made and `git branch --list 'wip/*'` shows no
+     `wip/` branch. Do the same in the submodule (`git -C
+     vendor/UnderwayEngine worktree list` and `branch`). Branches and
+     worktrees that are not the task's are not yours: leave them.
 
    These branches are local only and never pushed. A worktree or `wip/`
    branch still standing when a task ends is a bug in that task, and the

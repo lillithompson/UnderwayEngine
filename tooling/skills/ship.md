@@ -21,9 +21,10 @@ review's feedback here.
 2. Be on `main` in the main checkout, with every parallel agent's branch
    merged and every worktree and branch the task made removed
    (`CLAUDE.shared.md` "Parallel agents work in their own branches and
-   worktrees"): `git worktree list` shows only the main checkout and `git
-   branch` only `main`, here and in the submodule. Clean up anything left
-   before going on; never ship from a branch.
+   worktrees"): `git worktree list` shows no worktree the task made and
+   `git branch --list 'wip/*'` shows nothing, here and in the submodule.
+   Clean up anything the task left before going on (never a branch or
+   worktree that is not the task's); never ship from a branch.
    `git fetch origin`; if `origin/main` has commits `main` does not, `git
    pull --rebase`. A conflict: STOP and tell the user.
 3. List what is about to ship: `git log --oneline origin/main..HEAD`, and
