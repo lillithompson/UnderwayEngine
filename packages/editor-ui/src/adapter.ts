@@ -59,6 +59,11 @@ export type HostRowModel =
    *  option names one. */
   | { kind: 'actions'; key: string; label?: string;
       options: readonly { value: string; label: string; icon?: string }[] }
+  /** A line of words of the host's own, under the row it speaks of: what a
+   *  switch does, or what a press is about to change (`tone: 'warn'`, in
+   *  the panel's warning ink). `lines` is how many lines the host wrote it
+   *  to fill, which the sheet stands tall for; a longer one is cut there. */
+  | { kind: 'note'; key: string; text: string; lines?: number; tone?: 'warn' }
   /** A program of any length: a chip per slot, each opening the picker, in
    *  a strip that scrolls sideways and ends in a + chip whose pick arrives
    *  as `onCardSlot(page, key, slots.length, card)`. The picker's `null`

@@ -62,6 +62,7 @@ export const PANEL_ICON = STATE_INACTIVE; // rgba(42, 42, 42, 0.8) — icons + c
 export const PANEL_INK_LABEL = 'rgba(42, 42, 42, 0.75)'; // row labels
 export const PANEL_INK_DIM = 'rgba(42, 42, 42, 0.55)'; // bar titles, sheet labels, trash
 export const PANEL_INK_MUTED = 'rgba(42, 42, 42, 0.45)'; // hints, captions under a control
+export const PANEL_INK_WARN = '#b0352d'; // a note row that says what a press would undo
 export const PANEL_INK_HAIRLINE = 'rgba(42, 42, 42, 0.14)'; // bar top borders + dividers
 export const PANEL_BORDER = 'rgba(42, 42, 42, 0.22)'; // panel top border (against the canvas)
 // Recessed vs raised: on a dark sheet a track was black and the selected cell

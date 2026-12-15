@@ -75,6 +75,9 @@ export const SECTION_TABS_ROW = ROW_SECTION_TABS - ROW_GAP;
 /** A dim hint line under a control (effectBar's Hint): 2 above + an 11pt line
  *  + 2 below. */
 export const HINT_HEIGHT = 17;
+/** One line of a host page's note row (effectBar's NoteRow), which draws
+ *  its words at this line height. */
+export const NOTE_LINE = 17;
 /** A swatch-state row (SwatchStateRow — a host page's row of swatches
  *  with states): the caption line, a line of swatches, then a two-line
  *  sentence under them. The swatch metrics are the component's, read from here so
@@ -349,15 +352,18 @@ export function hostPageOfSubmenu(key: SubmenuKey): string | null {
  *  optional so a caller can describe only the pages its selection can open; a
  *  missing one falls back to the shortest reading, which is what an unopened
  *  page of that kind would render. */
-/** A host page's row as its height counts it: its kind, and for a stroke
- *  row whether it carries the hue row under Dash. */
+/** A host page's row as its height counts it: its kind, for a stroke row
+ *  whether it carries the hue row under Dash, and for a note the lines its
+ *  host gave it. */
 export interface HostRowShape {
   kind: HostRowModel['kind'];
   colored?: boolean;
+  lines?: number;
 }
 
 /** `row`'s shape for its height, counted from the very model it renders. */
 export function hostRowShape(row: HostRowModel): HostRowShape {
+  if (row.kind === 'note') return { kind: row.kind, lines: row.lines ?? 1 };
   return { kind: row.kind, colored: row.kind === 'stroke' && !!row.color };
 }
 
@@ -725,7 +731,7 @@ export function hostPageHeight(page: HostPageShape | undefined): number {
 /** Each host row's height by its kind: a stroke row is the Border page's
  *  Width and Dash sliders, and its hue row when it carries a colour; a
  *  hue row, a fade row and a slider stand alike; an actions row is a
- *  segmented row. */
+ *  segmented row; a note is as many lines as its host gave it. */
 export function hostRowHeights(rows: readonly HostRowShape[]): number[] {
   const out: number[] = [];
   for (const row of rows) {
@@ -736,6 +742,7 @@ export function hostRowHeights(rows: readonly HostRowShape[]): number[] {
       case 'cards': out.push(ROW_CARDS); break;
       case 'swatchStates': out.push(ROW_SWATCH_STATES); break;
       case 'segmented': case 'actions': out.push(ROW_SEGMENTED); break;
+      case 'note': out.push(NOTE_LINE * Math.max(1, row.lines ?? 1)); break;
       default: {
         const unhandled: never = row.kind;
         return unhandled;

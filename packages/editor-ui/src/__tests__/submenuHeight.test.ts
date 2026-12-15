@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import {
   BAR_CUSHION, CONTENT_PAD, editSheetHeight, HINT_HEIGHT, hostPageOfSubmenu, hostRowShape,
-  hostSubmenu, pageIsWelled, ROW_GAP, ROW_PILL, ROW_SEGMENTED, ROW_SLIDER, SHADOW_PAD_SIZE,
+  hostSubmenu, NOTE_LINE, pageIsWelled, ROW_GAP, ROW_PILL, ROW_SEGMENTED, ROW_SLIDER, SHADOW_PAD_SIZE,
   SHEET_CONTENT_TOP, SHEET_EDGE_CLEAR, SHEET_PAD_BOTTOM, SHEET_PAD_TOP, SHEET_REMOVE, SHEET_TABS,
   sheetBottomInset, SLIDER_CONTROL, SLIDER_LABEL, SLIDER_LABEL_GAP, submenuHeight, SubmenuKey,
 } from '../logic/submenuHeight';
@@ -268,6 +268,14 @@ describe('a host page', () => {
       .toBe(bare + 2 * (ROW_SLIDER + ROW_GAP));
     expect(submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'switch' }, { kind: 'fade' }] } }))
       .toBe(bare + ROW_SLIDER + ROW_GAP);
+  });
+
+  it('grows by a line for each line a note was written to fill', () => {
+    const bare = submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'switch' }] } });
+    expect(submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'switch' }, { kind: 'note' }] } })).toBe(bare + NOTE_LINE + ROW_GAP);
+    expect(submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'switch' }, { kind: 'note', lines: 2 }] } }))
+      .toBe(bare + 2 * NOTE_LINE + ROW_GAP);
+    expect(hostRowShape({ kind: 'note', key: 'n', text: 'Keeps them.', lines: 2 })).toEqual({ kind: 'note', lines: 2 });
   });
 
   it('counts a stroke row as the Border page’s Width and Dash, and its hue row when it carries a colour', () => {

@@ -67,3 +67,13 @@ describe('the panel’s own Opacity rows on a host page (the slider’s checker,
     expect(fade).toContain('onOpenPicker={() => model.onPickColor?.(page, row.key)}');
   });
 });
+
+describe('a line of words on a host page (the note row)', () => {
+  it('is declared with the lines its host wrote it to fill, and a warning tone', () => {
+    expect(ADAPTER).toContain("| { kind: 'note'; key: string; text: string; lines?: number; tone?: 'warn' }");
+  });
+
+  it('draws its words, cut at the lines the sheet stands tall for', () => {
+    expect(BAR).toContain("<NoteRow text={row.text} lines={row.lines} warn={row.tone === 'warn'} />");
+  });
+});

@@ -7,7 +7,7 @@ import {
 } from '../theme';
 import { AppModal } from './AppModal';
 import { BorderBar } from './BorderBar';
-import { ActionRow, BarBody, ColorSliderRow, FadeSliderRow, SegmentedRow, SliderRow, SwitchRow } from './effectBar';
+import { ActionRow, BarBody, ColorSliderRow, FadeSliderRow, NoteRow, SegmentedRow, SliderRow, SwitchRow } from './effectBar';
 import { SwatchStateRow } from './SwatchStateRow';
 
 // A HOST page of the Edit sheet (adapter's HostPage): a page the host
@@ -141,6 +141,8 @@ export function HostRow({ row, page, model }: { row: HostRowModel; page: string;
           onPress={(v) => model.onAction?.(page, row.key, v)}
         />
       );
+    case 'note':
+      return <NoteRow text={row.text} lines={row.lines} warn={row.tone === 'warn'} />;
     case 'cards':
       return <CardSlotsRow row={row} onPick={(slot, card) => model.onCardSlot?.(page, row.key, slot, card)} />;
     case 'swatchStates':

@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {
-  ASIDE_GAP, CONTENT_PAD, EFFECT_BUTTON_COLUMNS, EFFECT_BUTTON_GAP, GROUP_GAP, GROUP_PAD, ROW_GAP,
+  ASIDE_GAP, CONTENT_PAD, EFFECT_BUTTON_COLUMNS, EFFECT_BUTTON_GAP, GROUP_GAP, GROUP_PAD, NOTE_LINE, ROW_GAP,
   ROW_SECTION_TABS, ROW_SEGMENTED, ROW_SLIDER,
   ROW_SWITCH, SHADOW_PAD_SIZE, SLIDER_CONTROL, SLIDER_LABEL, SLIDER_LABEL_GAP,
 } from '../logic/submenuHeight';
@@ -16,6 +16,7 @@ import {
   PANEL_INK_DIM,
   PANEL_INK_LABEL,
   PANEL_INK_MUTED,
+  PANEL_INK_WARN,
   PANEL_SHEET_BG,
   PANEL_SHEET_BORDER,
   PANEL_SHEET_ROW_ACTIVE,
@@ -137,6 +138,13 @@ export function GroupedBody({ children }: { children: React.ReactNode }) {
  *  column + gap = 60pt). Used by the Crop page's Fill / Fit modes. */
 export function Hint({ children }: { children: React.ReactNode }) {
   return <Text style={styles.hint}>{children}</Text>;
+}
+
+/** A host page's note (adapter's `note` row): its words on the lines the
+ *  host gave them, at the row's full width, in the labels' ink or the
+ *  warning one. Its height is submenuHeight's NOTE_LINE a line. */
+export function NoteRow({ text, lines = 1, warn = false }: { text: string; lines?: number; warn?: boolean }) {
+  return <Text numberOfLines={lines} style={[styles.note, warn && styles.noteWarn]}>{text}</Text>;
 }
 
 /**
@@ -944,6 +952,8 @@ const styles = StyleSheet.create({
   readoutDoneText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   // Hint line under a slider row: flush with its track, dim.
   hint: { marginTop: 2, paddingBottom: 2, color: PANEL_INK_MUTED, fontSize: 11 },
+  note: { color: PANEL_INK_LABEL, fontSize: 12, lineHeight: NOTE_LINE },
+  noteWarn: { color: PANEL_INK_WARN },
   // The absent-effect page (EmptyEffectBar): one segmented-row-tall Add
   // button as its only control.
   emptyControls: { height: ROW_SEGMENTED, flexDirection: 'row' },

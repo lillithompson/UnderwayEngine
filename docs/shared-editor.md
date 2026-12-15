@@ -210,7 +210,8 @@ fields pages are **host pages** — `ObjectPropertiesModel.hostPages`
 grammar (slider, segmented, switch, hue row, a stroke's width and dash, a
 line of actions, a program of cards, a row of swatches with states, and
 since Tessie's tile pages the Opacity page's own two rows: a slider with the
-alpha checker under it, `checker`, and the Fade row toward a target, `fade`) or as
+alpha checker under it, `checker`, and the Fade row toward a target, `fade`, and
+a line of words under a row, `note`) or as
 the host's own element at a declared height (and, since stage 7, an element
 that is its own box stands with no well — `element.bare` — and the host can
 hear which of its pages is up — `onPageChange`); `hiddenCommonActions` trims
