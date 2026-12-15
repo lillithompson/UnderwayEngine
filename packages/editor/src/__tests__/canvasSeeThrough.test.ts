@@ -6,7 +6,8 @@ import { declarationBody, sliceBetween } from './sourceSlice';
 // canvas under it shows wherever the scene draws nothing: Tessie's stage
 // draws the whole tiling beneath the one tile the canvas edits, the two
 // sharing one camera (installZoomLimits, cameraMath.test.ts). There is no
-// renderer, so the surface's wiring is pinned by its source text.
+// renderer, so the surface's wiring is pinned by its source text. The same
+// host hides the page itself while its own canvas draws it (pageHidden).
 
 const SRC = readFileSync(join(__dirname, '..', 'components', 'CanvasSurface.tsx'), 'utf8');
 
@@ -31,6 +32,31 @@ describe('CanvasSurface’s seeThrough prop', () => {
     expect(mount).toContain('onContextCreate={onContextCreate}');
     // The one GLView on the surface is that one.
     expect(SRC.split('<GLView').length).toBe(2);
+  });
+});
+
+describe('CanvasSurface’s pageHidden prop', () => {
+  test('is optional and documented on the props, and off when left out', () => {
+    const props = sliceBetween(SRC, '\ninterface CanvasSurfaceProps {', '\n}\n');
+    expect(props).toMatch(/\*\/\n {2}pageHidden\?: boolean;\n/);
+    const params = sliceBetween(SRC, '\nexport function CanvasSurface({', '}: CanvasSurfaceProps)');
+    expect(params).toContain(' pageHidden = false,');
+  });
+
+  test('takes the world layer’s opacity alone, and writes nothing when it is off', () => {
+    const world = sliceBetween(SRC, '        ref={worldRef}\n', '      >\n');
+    expect(world).toContain('...(pageHidden ? { opacity: 0 } : null),');
+    // The one place it is read: no gesture, pick or mount asks about it.
+    expect(SRC.match(/\bpageHidden\b(?! = false|\?:)/g)).toHaveLength(1);
+  });
+
+  test('leaves what is drawn in screen space showing: the marquee is outside the world layer', () => {
+    const layer = SRC.indexOf('        ref={worldRef}\n');
+    const axes = SRC.indexOf('<g ref={symmetryAxesRef}');
+    expect(layer).toBeGreaterThan(0);
+    // The world layer closes before the first screen-space <svg>, and the marquee stands after that.
+    expect(SRC.slice(layer, axes)).toContain('\n      </div>\n');
+    expect(SRC.indexOf('ref={marqueeRectRef}')).toBeGreaterThan(axes);
   });
 });
 

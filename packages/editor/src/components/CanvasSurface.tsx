@@ -461,6 +461,20 @@ interface CanvasSurfaceProps {
    */
   seeThrough?: boolean;
   /**
+   * The page is HIDDEN: the world layer, everything that stands in the
+   * page's own cells (its background, the underlay, the scene, the ghosts
+   * and the selection's outline), is drawn at no opacity, because a host's
+   * canvas under a see-through one draws the page itself. Tessie's stage
+   * does while nothing is being edited: it can clip a drawing to its tile,
+   * or bend it, and this canvas can do neither (its architecture §40).
+   * Only the picture goes. The layer stays mounted under the live camera,
+   * every press, tap and pick is as it was, and what is drawn in screen
+   * space, the marquee a drag on empty canvas pulls out among it, still
+   * shows. The host takes it off as soon as something is selected or a
+   * tool that draws is armed. Off when left out.
+   */
+  pageHidden?: boolean;
+  /**
    * A world rect the camera should GLIDE to frame, and the `key` of the
    * ask that wants it framed: CozyJournal's Creature turn refused over a
    * point the move before left uncarried flies the view to that point,
@@ -1083,7 +1097,7 @@ export function CanvasSurface({
   onSuperLongPress, onSuperLongPressMove, onSuperLongPressUp,
   ghosts,
   editableRegion, regionChrome, markers, forwardArrow, underlay, veiledIds, revealRect,
-  seeThrough = false,
+  seeThrough = false, pageHidden = false,
   onCanvasPointerDown,
   hostTools, openTrace, gestures, layers, surfaceHandle,
 }: CanvasSurfaceProps) {
@@ -7252,6 +7266,8 @@ export function CanvasSurface({
           position: 'absolute', left: 0, top: 0, width: 0, height: 0,
           transformOrigin: '0 0',
           transform: `translate(${t.translateX}px, ${t.translateY}px) scale(${t.scale})`,
+          // Hidden (the prop's doc): the host draws the page under this.
+          ...(pageHidden ? { opacity: 0 } : null),
         }}
       >
         {/* Canvas background paint, beneath all content. Rendered ONLY when the
