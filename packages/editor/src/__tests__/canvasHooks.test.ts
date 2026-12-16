@@ -569,7 +569,7 @@ describe('the surface’s wiring of the seam', () => {
 
   test('asks beforePick once per press, before the tool branches', () => {
     expect(SRC).toContain(
-      "pressFrontPickRef.current = propsRef.current.gestures?.beforePick?.(pt.x, pt.y) ?? null;",
+      "pressFrontPickRef.current = propsRef.current.gestures?.beforePick?.(seen.x, seen.y) ?? null;",
     );
     // …and forgets the last press's answer first, so a press that returns
     // early from one of the gates above cannot leave a stale pick that a
@@ -594,22 +594,24 @@ describe('the surface’s wiring of the seam', () => {
     const at = SRC.indexOf('const settleTap = ');
     expect(at).toBeGreaterThan(0);
     const head = SRC.slice(at, at + 1200);
-    expect(head).toContain('propsRef.current.gestures?.beforePick?.(pt.x, pt.y) ?? null');
+    expect(head).toContain('propsRef.current.gestures?.beforePick?.(seen.x, seen.y) ?? null');
     expect(head).toContain('propsRef.current.onSelect(picked);');
   });
 
   test('every multi gesture offers its proposed entry, and the teardown ends it', () => {
     // Three multi gestures in flight — the drag, the twist, the corner
     // resize — plus the teardown that clears the preview; then the
-    // single-node drag and ITS teardown (`endDragPreview`, below). Fewer
-    // than six and a host layer draws its things in the wrong place for
+    // single-node drag and ITS teardown (`endDragPreview`, below), and
+    // the pair for a host that draws the page itself
+    // (`previewWhileHidden`, `endHiddenPreview`; pageWarp.test.ts). Fewer
+    // than eight and a host layer draws its things in the wrong place for
     // one of them, or leaves them there after the finger lifts. Counted
     // over the code alone: a comment naming the hook would otherwise
     // count as a call.
     const code = SRC
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^[ 	]*\/\/.*$/gm, '');
-    expect(code.match(/previewSelectionEntry\(/g)).toHaveLength(6);
+    expect(code.match(/previewSelectionEntry\(/g)).toHaveLength(8);
     expect(SRC).toContain('previewSelectionEntry(ids, null);');
     expect(SRC).toContain('previewSelectionEntry(g.ids, () => twisted);');
     expect(SRC).toContain('previewSelectionEntry(g.ids, () => resized);');
@@ -655,7 +657,7 @@ describe('the surface’s half of the claim', () => {
     // offered before `beginTwoPointerGesture` would take the pinch.
     const two = SRC.indexOf('if (beginTwoPointerGesture()) return;');
     const single = SRC.indexOf('if (pointersRef.current.size !== 1) return;', two);
-    const claim = SRC.indexOf("if (offerClaim('press', pt, e)) return;", single);
+    const claim = SRC.indexOf("if (offerClaim('press', seen, e)) return;", single);
     expect(two).toBeGreaterThan(0);
     expect(single).toBeGreaterThan(two);
     expect(claim).toBeGreaterThan(single);
@@ -667,10 +669,10 @@ describe('the surface’s half of the claim', () => {
     // text or with no tool at all still moves the view (DrawBot's bug
     // f1079398, where it fell to the simulation's lock).
     const down = SRC.indexOf('const onPointerDown = (e: React.PointerEvent) => {');
-    const middle = SRC.indexOf('if (e.button === 1) {\n      beginMiddlePan(e, pt);\n      return;\n    }', down);
+    const middle = SRC.indexOf('if (e.button === 1) {\n      beginMiddlePan(e, seen);\n      return;\n    }', down);
     expect(middle).toBeGreaterThan(down);
     for (const later of [
-      "if (offerClaim('press', pt, e)) return;",
+      "if (offerClaim('press', seen, e)) return;",
       'if (propsRef.current.inputLocked) {',
       'if (propsRef.current.onEditWhileDone) {',
       'if (seekCaretAt(e, pt)) {',
@@ -680,7 +682,7 @@ describe('the surface’s half of the claim', () => {
     expect(begin).toBeGreaterThan(0);
     expect(SRC.slice(begin, SRC.indexOf('\n  };\n', begin)))
       .toContain("mode: 'pan', startCamera: liveCameraRef.current,");
-    expect(SRC.split('beginMiddlePan(e, pt);')).toHaveLength(2);
+    expect(SRC.split('beginMiddlePan(e, seen);')).toHaveLength(2);
   });
 
   test('a hold on a claim, and on a front pick, opens the radial menu', () => {
@@ -688,7 +690,7 @@ describe('the surface’s half of the claim', () => {
     // whose quick actions a hold could never reach — and the hold CANCELS
     // the claim, so nothing the press was doing survives into the menu.
     expect(SRC).toContain('if (hooks.holdOpensMenu?.()) {');
-    expect(SRC).toContain("hooks.onPointerUp?.(pt.x, pt.y, 'cancel');");
+    expect(SRC).toContain("hooks.onPointerUp?.(seen.x, seen.y, 'cancel');");
     expect(SRC).toContain('if (isHostId(frontPick)) armLongPress(pt);');
   });
 
@@ -700,7 +702,7 @@ describe('the surface’s half of the claim', () => {
     const arm = SRC.indexOf('    armHostHold(pt);\n', down);
     expect(arm).toBeGreaterThan(down);
     for (const before of [
-      "if (offerClaim('press', pt, e)) return;",
+      "if (offerClaim('press', seen, e)) return;",
       'if (propsRef.current.inputLocked) {',
       'if (propsRef.current.onEditWhileDone) {',
       'if (seekCaretAt(e, pt)) {',
@@ -724,7 +726,7 @@ describe('the surface’s half of the claim', () => {
     expect(body).toContain('}, LONG_PRESS_MS);');
     // Asked, and only a yes takes the press: what it was doing is dropped
     // as a cancel drops it, and the rest of it does nothing.
-    expect(body).toContain('if (propsRef.current.gestures?.onHold?.(pt.x, pt.y) !== true) return;');
+    expect(body).toContain('if (propsRef.current.gestures?.onHold?.(at.x, at.y) !== true) return;');
     expect(body).toContain('dropGestureLeftovers(gestureRef.current);');
     expect(body).toContain("gestureRef.current = { mode: 'idle' };");
     const arm = SRC.indexOf('const armLongPress = (pt: { x: number; y: number }, abandon?: () => void) => {');
@@ -733,10 +735,10 @@ describe('the surface’s half of the claim', () => {
   });
 
   test('a claimed pointer’s moves and all three endings go to the hooks', () => {
-    expect(SRC).toContain('propsRef.current.gestures?.onPointerMove?.(pt.x, pt.y, e);');
+    expect(SRC).toContain('propsRef.current.gestures?.onPointerMove?.(seen.x, seen.y, e);');
     // A release or a cancel, from the pointer's own end…
     expect(SRC).toContain(
-      "propsRef.current.gestures?.onPointerUp?.(pt.x, pt.y, cancelled ? 'cancel' : 'release');",
+      "propsRef.current.gestures?.onPointerUp?.(seen.x, seen.y, cancelled ? 'cancel' : 'release');",
     );
     // …and a TAKEOVER when a second finger arrives, which only the host
     // knows how to settle.
@@ -747,7 +749,7 @@ describe('the surface’s half of the claim', () => {
     expect(SRC).toContain('ref={layerSlotRef}');
     expect(SRC).toContain("style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}");
     expect(SRC).toContain('getLiveCamera: () => liveCameraRef.current,');
-    expect(SRC).toContain('pixelHitAt: (x, y) => pixelHitTestAt({ x, y })?.id ?? null,');
+    expect(SRC).toContain('pixelHitAt: (x, y) => pixelHitTestAt(onPage({ x, y }))?.id ?? null,');
     expect(SRC).toContain('layerSlot: layerSlotRef.current,');
   });
 

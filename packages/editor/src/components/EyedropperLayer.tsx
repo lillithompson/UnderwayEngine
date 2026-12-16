@@ -4,6 +4,7 @@ import { EyedropperOverlay } from '@/editor-ui';
 import type { CompositionState, RGBColor } from '@/engine/types';
 import { screenToWorld } from '../cameraMath';
 import { sampleEditorColor, type CanvasSnapshot } from '@/editor/eyedropperSample';
+import type { PageWarp } from '@/editor/pageWarp';
 
 // Facet's eyedropper loupe over CozyJournal's canvas: a draggable ring painted
 // in the color under its crosshair, dismissed by a press outside it — which
@@ -25,22 +26,27 @@ export interface EyedropperLayerProps {
   /** Color the ring opens on — the one the picker was already editing, so the
    *  loupe never flashes a color that was never in play. */
   initialColor: RGBColor;
+  /** Where a page its host draws bent is seen (`CanvasSurfaceProps.pageWarp`):
+   *  the ring samples the point of the flat page under its crosshair. */
+  pageWarp?: PageWarp | null;
   /** A press outside the ring: commit the last sampled color. */
   onCommit: (color: RGBColor) => void;
 }
 
-export function EyedropperLayer({ state, snapshotRef, initialColor, onCommit }: EyedropperLayerProps) {
+export function EyedropperLayer({ state, snapshotRef, initialColor, pageWarp = null, onCommit }: EyedropperLayerProps) {
   const [color, setColor] = useState<RGBColor>(initialColor);
   const colorRef = useRef(color);
   colorRef.current = color;
 
   const onPositionChange = useCallback((localX: number, localY: number) => {
-    const { cellX, cellY } = screenToWorld(localX, localY, state.camera, state.viewport);
+    const { camera, viewport } = state;
+    const at = pageWarp ? pageWarp.toPage(localX, localY, camera, viewport) : { x: localX, y: localY };
+    const { cellX, cellY } = screenToWorld(at.x, at.y, camera, viewport);
     const sampled = sampleEditorColor(state, snapshotRef.current, cellX, cellY);
     // Null = nothing drawn there and no page background: keep the last real
     // color rather than committing to empty space.
     if (sampled) setColor(sampled);
-  }, [state, snapshotRef]);
+  }, [state, snapshotRef, pageWarp]);
 
   const onDismiss = useCallback(() => onCommit(colorRef.current), [onCommit]);
 

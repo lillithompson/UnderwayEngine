@@ -181,6 +181,10 @@ export interface GestureHooks {
    * shapes; its gear page redraws the hull round a dragged stroke).
    * `entry` is null when the gesture ends.
    *
+   * While the host draws the page itself (`pageHidden`) the twist and the
+   * corner resize of one node come here too: the surface previews both in
+   * the world layer, which such a host hides.
+   *
    * Per pointer move, so the entry comes as a THUNK and the ids beside it:
    * whether this gesture moves anything of the host's is the host's own
    * question — which of these ids are its, and whether any of its items
@@ -197,6 +201,19 @@ export interface GestureHooks {
   previewSelectionEntry?: (
     ids: readonly string[], entry: (() => SessionEntry | null) | null,
   ) => void;
+  /**
+   * The Color brush's stroke IN FLIGHT, or its eraser's, for a host that
+   * draws the page itself (`pageHidden`): the surface's own preview of a
+   * recolour is drawn in the world layer, which such a host hides. `entry`
+   * is the entry the release would commit, as a thunk, since this runs per
+   * dab: a host that draws at most once a frame builds it once a frame.
+   * Null once when the stroke ends, before any commit.
+   *
+   * Never called while the page shows, so a host that leaves the page to
+   * the surface need not answer it. A push, which moves geometry rather
+   * than colour, is not offered.
+   */
+  previewBrush?: (entry: (() => SessionEntry | null) | null) => void;
   /**
    * The DRAFT IN FLIGHT: a freehand stroke, a line, an arc or a polygon
    * being drawn, handed over each time the surface writes its own preview

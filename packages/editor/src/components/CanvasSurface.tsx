@@ -23,6 +23,10 @@ import {
 } from '../drawnPose';
 import { withShapePatternFill } from '@/engine/shapePatternFill';
 import { ShapePatternEditOutline } from './ShapePatternEditOutline';
+import {
+  BOX_RING, WARP_PIECE_PX, finePieces, outlinePoint, seenBoxD, seenRingD, seenScaleAt, shapeRings,
+  type OutlinePlace, type OutlineRing, type PageWarp, type PointMap,
+} from '../pageWarp';
 import type { SelectionShapePath } from '../selectionShapeOutline';
 import { selectionShapePath, shapeOutlineViewBox } from '../selectionShapeOutline';
 import { NodeHitFrame, leafHitFrame } from '@/engine/sceneHitFrame';
@@ -471,9 +475,29 @@ interface CanvasSurfaceProps {
    * every press, tap and pick is as it was, and what is drawn in screen
    * space, the marquee a drag on empty canvas pulls out among it, still
    * shows. The host takes it off as soon as something is selected or a
-   * tool that draws is armed. Off when left out.
+   * tool that draws is armed, unless it also says where the page is seen
+   * (`pageWarp`): then the selection's outline is drawn in screen space,
+   * and the gestures whose preview is drawn in the world layer alone hand
+   * the host their entry (`GestureHooks.previewSelectionEntry`,
+   * `previewBrush`) so it can show them itself. Off when left out.
    */
   pageHidden?: boolean;
+  /**
+   * The host draws the page BENT (pageWarp.ts): where each point of the
+   * flat page is seen. The document, its grid and every entry stay flat.
+   * A finger is taken back to the point of the flat page under it before
+   * it picks, snaps or draws, and what the surface draws over the page in
+   * screen space (the selection's ring and handles, the paint veil's hole,
+   * a draft, the marquee, the size readout) stands where the page is seen.
+   * The camera's gestures, the tap slop, a hold's menu and a host's own
+   * hooks read the raw finger, as ever.
+   *
+   * For a host that draws the page itself, so it comes with `pageHidden`:
+   * the world layer is not bent, and neither are the symmetry axes, the
+   * region's chrome or the forward arrow. Change its identity when the
+   * map changes. Null, or left out, is a flat page.
+   */
+  pageWarp?: PageWarp | null;
   /**
    * A world rect the camera should GLIDE to frame, and the `key` of the
    * ask that wants it framed: CozyJournal's Creature turn refused over a
@@ -1097,7 +1121,7 @@ export function CanvasSurface({
   onSuperLongPress, onSuperLongPressMove, onSuperLongPressUp,
   ghosts,
   editableRegion, regionChrome, markers, forwardArrow, underlay, veiledIds, revealRect,
-  seeThrough = false, pageHidden = false,
+  seeThrough = false, pageHidden = false, pageWarp = null,
   onCanvasPointerDown,
   hostTools, openTrace, gestures, layers, surfaceHandle,
 }: CanvasSurfaceProps) {
@@ -1216,7 +1240,12 @@ export function CanvasSurface({
     el: HTMLElement; color: RGBColor; host: HTMLElement;
     prevIsolation: string; committed: HTMLElement | null;
   }>());
-  const paintCursorRef = useRef<{ group: SVGGElement; circle: SVGCircleElement } | null>(null);
+  const paintCursorRef = useRef<{
+    group: SVGGElement; circle: SVGCircleElement;
+    /** The brush's radius in world cells, and the px the disc was last
+     *  drawn at for it (movePaintCursor). */
+    radiusCells: number; r?: number;
+  } | null>(null);
   /** Whether a preview element already wears this colour — the one test the
    *  segment, fill and tint caches share, so a re-touch that changed
    *  nothing costs no DOM write. */
@@ -1238,8 +1267,23 @@ export function CanvasSurface({
   // Committed island canvases the erase/blur preview wrote into, so a
   // cancelled stroke can redraw them from committed tiles.
   const paintTouchedCanvasesRef = useRef(new Map<string, HTMLCanvasElement>());
-  const placeBoxRectRef = useRef<SVGRectElement | null>(null);
-  const marqueeRectRef = useRef<SVGRectElement | null>(null);
+  const placeBoxRectRef = useRef<SVGPathElement | null>(null);
+  const marqueeRectRef = useRef<SVGPathElement | null>(null);
+  /** The bent page (the `pageWarp` prop), read by the gestures, and whether
+   *  the host draws the page itself (`pageHidden`). */
+  const pageWarpRef = useRef(pageWarp);
+  pageWarpRef.current = pageWarp;
+  const pageHiddenRef = useRef(pageHidden);
+  pageHiddenRef.current = pageHidden;
+  /** The selection's ring and handles under a warp (writeSeenOutline): the
+   *  <g> they stand in, and the object's own border as rings of its box,
+   *  sampled once per path. */
+  const seenOutlineRef = useRef<SVGGElement | null>(null);
+  const seenRingsRef = useRef<{ shape: SelectionShapePath; rings: readonly OutlineRing[] } | null>(null);
+  /** Where the one finger down first landed, raw: what the tap slop is
+   *  measured from, so a tap is as steady a press where the page is drawn
+   *  large as where it is drawn small. */
+  const pressSeenRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dimsHudRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<CompositionRenderer | null>(null);
   /** Stops redrawing the GL layer on its canvas's resize (glCanvasResize.ts). */
@@ -1398,6 +1442,9 @@ export function CanvasSurface({
   /** The <g> the shaped hole's path hangs in — the mask's black — when the
    *  veil is cut to the object's own border instead of its box. */
   const paintVeilShapeRef = useRef<SVGGElement | null>(null);
+  /** The object's own border when the ring traces it, for the ring drawn
+   *  on a bent page (writeSeenOutline). Written each render. */
+  const seenShapeRef = useRef<SelectionShapePath | null>(null);
   const paintVeilGeomRef = useRef<
     { box: CellBbox; angleDeg: number; shape: SelectionShapePath | null } | null
   >(null);
@@ -1472,6 +1519,74 @@ export function CanvasSurface({
     writeSymmetryAxes(axisGroupOf(axes), model ? symmetryAxisSegments(model, t, viewport) : []);
   }, []);
 
+  /** Where the flat page's points are seen under the live camera, or null
+   *  on a page that is not bent. */
+  const seeing = (): PointMap | null => {
+    const warp = pageWarpRef.current;
+    if (!warp) return null;
+    const camera = liveCameraRef.current;
+    const { viewport } = stateRef.current;
+    return (x, y) => warp.toScreen(x, y, camera, viewport);
+  };
+  /** The point of the flat page under a raw point of the surface, which is
+   *  what every cell, pick and snap is read from; and back, where a point
+   *  of the page is seen. On a page that is not bent both are the point
+   *  they were handed. */
+  const onPage = (pt: { x: number; y: number }): { x: number; y: number } => {
+    const warp = pageWarpRef.current;
+    return warp ? warp.toPage(pt.x, pt.y, liveCameraRef.current, stateRef.current.viewport) : pt;
+  };
+  const seenAt = (pt: { x: number; y: number }): { x: number; y: number } => {
+    const warp = pageWarpRef.current;
+    return warp ? warp.toScreen(pt.x, pt.y, liveCameraRef.current, stateRef.current.viewport) : pt;
+  };
+  /** Where a world point is seen, in surface px. */
+  const cellSeen = (cellX: number, cellY: number) =>
+    seenAt(worldToScreen(cellX, cellY, liveCameraRef.current, stateRef.current.viewport));
+
+  /**
+   * The selection's ring, its corner handles and the paint veil's hole on a
+   * BENT page, in screen space. What says where the selection stands is the
+   * outline element itself: every gesture already writes its live box and
+   * transform there, so this reads them back rather than asking each
+   * gesture for its own. Called after each render, at the end of a pointer
+   * move and of a release, and on every camera frame; nothing on a page
+   * that is not bent.
+   */
+  const writeSeenOutline = () => {
+    const see = seeing();
+    const group = seenOutlineRef.current;
+    const outline = selectionOutlineRef.current;
+    if (!see || !group || !outline) return;
+    const { style } = outline;
+    const place: OutlinePlace = {
+      left: parseFloat(style.left) || 0, top: parseFloat(style.top) || 0,
+      width: parseFloat(style.width) || 0, height: parseFloat(style.height) || 0,
+      matrix: new DOMMatrix(style.transform || 'none'),
+    };
+    const { viewport } = stateRef.current;
+    const t = worldLayerTransform(liveCameraRef.current, viewport);
+    const shape = seenShapeRef.current;
+    if (shape && seenRingsRef.current?.shape !== shape) seenRingsRef.current = { shape, rings: shapeRings(shape) };
+    const d = seenRingD(shape ? seenRingsRef.current!.rings : BOX_RING, place, t, see);
+    const [ring, ...handles] = Array.from(group.children);
+    ring.setAttribute('d', d);
+    // The handles stand on the box a corner drag acts on, inside the ring
+    // by the ink that hangs outside it (the ring's own outset).
+    const inset = ringOutsetRef.current;
+    handles.forEach((el, i) => {
+      const [h, v] = SELECTION_CORNERS[i];
+      const tall = place.height || 1;
+      const at = outlinePoint(
+        place, t, h === 'left' ? 0 : 1,
+        v === 'top' ? (inset.top * BASE_CELL_PX) / tall : 1 - (inset.bottom * BASE_CELL_PX) / tall,
+      );
+      const seen = see(at.x, at.y);
+      el.setAttribute('transform', `translate(${seen.x} ${seen.y})`);
+    });
+    paintVeilPathRef.current?.setAttribute('d', `M0 0H${viewport.width}V${viewport.height}H0Z${d}`);
+  };
+
   const applyLiveCamera = useCallback((camera: Camera) => {
     liveCameraRef.current = camera;
     const el = worldRef.current;
@@ -1512,9 +1627,11 @@ export function CanvasSurface({
           'transform',
           paintDimVeilShapeTransform(geom.box, t, geom.angleDeg, geom.shape.units),
         );
-      } else if (veil && geom) {
+      } else if (veil && geom && !pageWarpRef.current) {
         veil.setAttribute('d', paintDimVeilPath(s.viewport, geom.box, t, geom.angleDeg));
       }
+      // …and under a warp the ring, the handles and that hole together.
+      writeSeenOutline();
       // So must the editable region's veil, midline and markers (screen
       // space too — regionChromeScreen.ts)…
       notePoppedMarkers(
@@ -1552,6 +1669,10 @@ export function CanvasSurface({
     if (cameraTweenRef.current) return;
     applyLiveCamera(state.camera);
   }, [state, applyLiveCamera]);
+  // A bent page's ring is written by hand, so every render that could have
+  // moved the outline it is read from, or mounted it, is followed by one
+  // write before the browser paints.
+  useLayoutEffect(() => { writeSeenOutline(); });
 
   // ── Camera avoid: glide the selection clear of bottom UI ──────────
   // When the shell reports bottom-anchored UI covering the canvas
@@ -1877,7 +1998,7 @@ export function CanvasSurface({
     handle.current = {
       getLiveCamera: () => liveCameraRef.current,
       getViewport: () => stateRef.current.viewport,
-      pixelHitAt: (x, y) => pixelHitTestAt({ x, y })?.id ?? null,
+      pixelHitAt: (x, y) => pixelHitTestAt(onPage({ x, y }))?.id ?? null,
       layerSlot: layerSlotRef.current,
       // The host's live cuts: the eraser preview's own implementation, on
       // the document as it stands (vectorErasePreview.ts).
@@ -1927,7 +2048,8 @@ export function CanvasSurface({
       }
       abandon?.();
       gestureRef.current = { mode: 'idle' };
-      propsRef.current.onLongPress?.(pt.x, pt.y);
+      const at = seenAt(pt);
+      propsRef.current.onLongPress?.(at.x, at.y);
     }, LONG_PRESS_MS);
   };
 
@@ -1955,7 +2077,8 @@ export function CanvasSurface({
       superLongPressFiredRef.current = true;
       longPressFiredRef.current = false;
       gestureRef.current = { mode: 'idle' };
-      propsRef.current.onSuperLongPress?.(pt.x, pt.y, hit.id, hit.kind);
+      const at = seenAt(pt);
+      propsRef.current.onSuperLongPress?.(at.x, at.y, hit.id, hit.kind);
     }, SUPER_LONG_PRESS_MS);
   };
 
@@ -1972,7 +2095,8 @@ export function CanvasSurface({
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = setTimeout(() => {
       longPressTimerRef.current = null;
-      if (propsRef.current.gestures?.onHold?.(pt.x, pt.y) !== true) return;
+      const at = seenAt(pt);
+      if (propsRef.current.gestures?.onHold?.(at.x, at.y) !== true) return;
       if (superLongPressTimerRef.current) {
         clearTimeout(superLongPressTimerRef.current);
         superLongPressTimerRef.current = null;
@@ -2095,14 +2219,14 @@ export function CanvasSurface({
     const sel = resolveSelectionBox(stateRef.current, propsRef.current.session.selectedId);
     if (!sel || !sel.resizable) return null;
     const { bbox: oldBbox, angleDeg, frameId, freeAxis } = sel;
-    const cam = liveCameraRef.current;
-    const vp = stateRef.current.viewport;
+    // Measured where the handle is SEEN, from the finger itself.
+    const finger = seenAt(pt);
     const r2 = HANDLE_HIT_RADIUS_PX * HANDLE_HIT_RADIUS_PX;
     for (const corner of RESIZE_CORNERS) {
       const cell = bboxCornerCell(oldBbox, angleDeg, corner.sign);
-      const scr = worldToScreen(cell.x, cell.y, cam, vp);
-      const ddx = scr.x - pt.x;
-      const ddy = scr.y - pt.y;
+      const scr = cellSeen(cell.x, cell.y);
+      const ddx = scr.x - finger.x;
+      const ddy = scr.y - finger.y;
       if (ddx * ddx + ddy * ddy <= r2) {
         return { sign: corner.sign, angleDeg, oldBbox, frameId, freeAxis };
       }
@@ -2156,14 +2280,14 @@ export function CanvasSurface({
     if (noScale() || ids.length < 2 || !canResizeMultiSelection(s, ids)) return false;
     const frame = resolveMultiSelectionFrame(s, ids, propsRef.current.session.hostDoc);
     if (!frame) return false;
-    const cam = liveCameraRef.current;
+    const finger = seenAt(pt);
     const r2 = HANDLE_HIT_RADIUS_PX * HANDLE_HIT_RADIUS_PX;
     for (const corner of RESIZE_CORNERS) {
       // The corners sit on the box as drawn — turned with a bound group.
       const cell = bboxCornerCell(frame.bbox, frame.angleDeg, corner.sign);
-      const scr = worldToScreen(cell.x, cell.y, cam, s.viewport);
-      const ddx = scr.x - pt.x;
-      const ddy = scr.y - pt.y;
+      const scr = cellSeen(cell.x, cell.y);
+      const ddx = scr.x - finger.x;
+      const ddy = scr.y - finger.y;
       if (ddx * ddx + ddy * ddy <= r2) {
         gestureRef.current = {
           mode: 'multiResize', ids: [...ids], oldBox: frame.bbox, angleDeg: frame.angleDeg,
@@ -2229,7 +2353,10 @@ export function CanvasSurface({
     selectionSwallowsCanvas(
       frame.bbox,
       frame.angleDeg,
-      (x, y) => screenToWorld(x, y, liveCameraRef.current, stateRef.current.viewport),
+      (x, y) => {
+        const at = onPage({ x, y });
+        return screenToWorld(at.x, at.y, liveCameraRef.current, stateRef.current.viewport);
+      },
       stateRef.current.viewport,
     );
 
@@ -2400,9 +2527,7 @@ export function CanvasSurface({
     // turns its bbox about that point), then derive the screen box from it —
     // so the label stays put on a rotated object instead of chasing the
     // rotated-away top-left corner.
-    const mid = worldToScreen(
-      bbox.cellX + bbox.cellWidth / 2, bbox.cellY + bbox.cellHeight / 2, cam, vp,
-    );
+    const mid = cellSeen(bbox.cellX + bbox.cellWidth / 2, bbox.cellY + bbox.cellHeight / 2);
     const width = bbox.cellWidth * ppc;
     const height = bbox.cellHeight * ppc;
     const placement = dimensionsHudPlacement(
@@ -2427,7 +2552,7 @@ export function CanvasSurface({
     const el = dimsHudRef.current;
     if (!el) return;
     if (!showDimensionsRef.current) { hideDimsHud(); return; }
-    const mid = worldToScreen(cx, cy, liveCameraRef.current, stateRef.current.viewport);
+    const mid = cellSeen(cx, cy);
     el.textContent = rotationHudText(deg);
     el.style.display = 'block';
     el.style.left = `${mid.x}px`;
@@ -2526,6 +2651,7 @@ export function CanvasSurface({
    *  reconciler writes nothing back. */
   const resetDragEl = (id: string, opts?: { outline?: boolean }) => {
     hideDimsHud();
+    endHiddenPreview();
     // The node's own element, or the host's stand-in where one draws it
     // (`CanvasLayers.previewStandIn`): a preview written by hand has to be
     // put back by hand, whichever element took it.
@@ -2657,6 +2783,7 @@ export function CanvasSurface({
    *  what stayed. Leave the element alone and let the render own it. */
   const dropFramePreview = (frameId: string) => {
     hideDimsHud();
+    endHiddenPreview();
     const wasPosed = framePosedRef.current;
     // Whichever half was driving it, the committed render owns the frame
     // again from here (see applyFramePreview).
@@ -2699,16 +2826,16 @@ export function CanvasSurface({
     const stroke = rgbCss(newShapeDraftColor(
       propsRef.current.newShapeStyle ?? DEFAULT_NEW_SHAPE_STYLE, propsRef.current.currentColor,
     ));
-    const widthPx = draftStrokeWidthPxFor('stroke');
-    path.setAttribute('d', d);
-    path.setAttribute('stroke', stroke);
-    path.setAttribute('stroke-width', String(widthPx));
     // The canvas Symmetry setting: the stroke's orbit copies draw live
     // under the finger, from the same world points the commit will mirror.
     const segs: PathSegment[] = [];
     for (let i = 1; i < cellPoints.length; i++) {
       segs.push({ kind: 'line', start: cellPoints[i - 1], end: cellPoints[i] });
     }
+    const widthPx = draftStrokeWidthPxFor('stroke', segs);
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', stroke);
+    path.setAttribute('stroke-width', String(widthPx));
     updateDraftMirrors(segs, stroke, widthPx);
     // …and the host's view of the same draft (GestureHooks.previewDraft).
     draftRelay().show(segs, stroke, 'stroke', null);
@@ -2908,21 +3035,26 @@ export function CanvasSurface({
     circle.setAttribute('fill', `url(#${BRUSH_CURSOR_GRADIENT_ID})`);
     circle.setAttribute('stroke', colorCSS);
     circle.setAttribute('stroke-width', '1.5');
-    circle.setAttribute('cx', String(pt.x));
-    circle.setAttribute('cy', String(pt.y));
-    circle.setAttribute('r', String(
-      radiusCells * pxPerCell(liveCameraRef.current, stateRef.current.viewport),
-    ));
     group.appendChild(circle);
     layer.appendChild(group);
-    paintCursorRef.current = { group, circle };
+    paintCursorRef.current = { group, circle, radiusCells };
+    movePaintCursor(pt);
   };
 
   const movePaintCursor = (pt: { x: number; y: number }) => {
     const cursor = paintCursorRef.current;
     if (!cursor) return;
-    cursor.circle.setAttribute('cx', String(pt.x));
-    cursor.circle.setAttribute('cy', String(pt.y));
+    const at = seenAt(pt);
+    cursor.circle.setAttribute('cx', String(at.x));
+    cursor.circle.setAttribute('cy', String(at.y));
+    // The disc is as large as the page it covers is seen: one size for the
+    // camera, and another at each place of a bent page.
+    const r = cursor.radiusCells * pxPerCell(liveCameraRef.current, stateRef.current.viewport)
+      * seenScaleAt(seeing(), pt.x, pt.y);
+    if (r !== cursor.r) {
+      cursor.r = r;
+      cursor.circle.setAttribute('r', String(r));
+    }
   };
 
   /** Live preview of a PUSH stroke's warped vector geometry: one overlay
@@ -3664,7 +3796,34 @@ export function CanvasSurface({
         // joint drag tells a rig what pose it is in.
         if (g.kind === 'color') g.objectColor.host?.preview?.();
       }
+      // …and a host that draws the page itself sees none of the above.
+      if (pageHiddenRef.current && g.kind !== 'push') {
+        propsRef.current.gestures?.previewBrush?.(() => brushEntry(g));
+      }
     }
+  };
+
+  /** What a brush's stroke would commit if it ended here: its release, and
+   *  a host drawing the page itself (`GestureHooks.previewBrush`), both ask
+   *  this one builder. Not a push's, which has a builder of its own. */
+  const brushEntry = (g: Extract<Gesture, { mode: 'paint' }>): SessionEntry | null => {
+    if (g.vectorErase) {
+      const entry = buildVectorEraseEntry(stateRef.current, g.vectorErase);
+      return entry ? { entry } : null;
+    }
+    // Only overlays a stamp actually changed commit (rev 0 = the brush came
+    // near the node but every dab landed at zero falloff or on same bytes).
+    const changedOverlays = (p: OverlayPaintState) => new Map(
+      [...p.overlays].filter(([, e]) => e.rev > 0)
+        .map(([id, e]) => [id, e.overlay] as const),
+    );
+    return buildPaintStroke(
+      stateRef.current, g.draft, g.textPaint.chars,
+      changedOverlays(g.imagePaint), changedOverlays(g.shapePaint),
+      g.paint && g.paint.rev > 0 ? g.paint : undefined,
+      g.patternPaint.cells,
+      g.objectColor,
+    );
   };
 
   /** Put what a push stroke drove of the HOST's own back on the committed
@@ -3676,14 +3835,15 @@ export function CanvasSurface({
   /** Tear down the overlay and (unless cancelled) commit the stroke as ONE
    *  undo entry. Shared by pointer-up and the second-finger handoff. */
   const finishPaintStroke = (g: Extract<Gesture, { mode: 'paint' }>, cancelled: boolean) => {
+    if (pageHiddenRef.current) propsRef.current.gestures?.previewBrush?.(null);
     if (g.vectorErase) {
       // The cut paths come back into view before the commit re-renders them
       // (in the same task, so the browser never paints the uncut path
       // between the two) — or, on a cancel, exactly as they were.
       clearPaintOverlay();
       if (cancelled) return;
-      const entry = buildVectorEraseEntry(stateRef.current, g.vectorErase);
-      if (entry) propsRef.current.onCommit({ entry });
+      const erased = brushEntry(g);
+      if (erased) propsRef.current.onCommit(erased);
       return;
     }
     // Committed island canvases the erase/blur preview painted into — read
@@ -3727,12 +3887,6 @@ export function CanvasSurface({
       }
       return;
     }
-    // Only overlays a stamp actually changed commit (rev 0 = the brush came
-    // near the node but every dab landed at zero falloff or on same bytes).
-    const changedOverlays = (p: OverlayPaintState) => new Map(
-      [...p.overlays].filter(([, e]) => e.rev > 0)
-        .map(([id, e]) => [id, e.overlay] as const),
-    );
     // Put every previewed pattern back to its COMMITTED bake before the
     // commit lands. The re-render repaints the ones the stroke actually
     // changed in the same tick (their object identity moves, so the memoized
@@ -3740,13 +3894,7 @@ export function CanvasSurface({
     // identity change to trigger that, and would otherwise keep wearing the
     // preview. The restore is a cached bake, not a fresh one.
     restorePatternBrushPreview(g);
-    const se = buildPaintStroke(
-      stateRef.current, g.draft, g.textPaint.chars,
-      changedOverlays(g.imagePaint), changedOverlays(g.shapePaint),
-      g.paint && g.paint.rev > 0 ? g.paint : undefined,
-      g.patternPaint.cells,
-      g.objectColor,
-    );
+    const se = brushEntry(g);
     if (se) propsRef.current.onCommit(se);
     // Nothing to commit: a figure the brush reached but did not change (a dab
     // that landed back on the colour already there) is still wearing the
@@ -3779,8 +3927,15 @@ export function CanvasSurface({
     const cam = liveCameraRef.current;
     const vp = stateRef.current.viewport;
     const ppc = pxPerCell(cam, vp);
-    return buildPathD(segments, {
-      point: (x, y) => { const p = worldToScreen(x, y, cam, vp); return [p.x, p.y]; },
+    const see = seeing();
+    // On a bent page the chain goes over in pieces short enough to curve
+    // with it (finePieces), each arc with them, so no length is asked for.
+    return buildPathD(see ? finePieces(segments, WARP_PIECE_PX / ppc) : segments, {
+      point: (x, y) => {
+        const p = worldToScreen(x, y, cam, vp);
+        const at = see ? see(p.x, p.y) : p;
+        return [at.x, at.y];
+      },
       length: (v) => v * ppc,
     });
   };
@@ -3806,12 +3961,25 @@ export function CanvasSurface({
     return propsRef.current.arcToolMode === 'circle' ? 'circle' : 'arc';
   };
 
+  /** How much larger a bent page is seen under a draft, at its middle: one
+   *  width is all a draft's path has. */
+  const draftSeenScale = (segments: ReadonlyArray<PathSegment>): number => {
+    const see = seeing();
+    if (!see || segments.length === 0) return 1;
+    const box = computeSVGBbox(segments);
+    const mid = worldToScreen(
+      box.cellX + box.cellWidth / 2, box.cellY + box.cellHeight / 2,
+      liveCameraRef.current, stateRef.current.viewport,
+    );
+    return seenScaleAt(see, mid.x, mid.y);
+  };
+
   /** The screen-px width the committed object will actually render at —
    *  the remembered style's width once one has been set, the composition
    *  default until then — so nothing changes weight on release. A style
    *  that commits width 0 (fill only) keeps a 1px guide so the draft stays
    *  visible at all. */
-  const draftStrokeWidthPxFor = (subtype: SVGSubtype): number => {
+  const draftStrokeWidthPxFor = (subtype: SVGSubtype, segments: ReadonlyArray<PathSegment>): number => {
     const cells = newShapeDraftWidthCells(
       propsRef.current.newShapeStyle ?? DEFAULT_NEW_SHAPE_STYLE,
       subtype,
@@ -3819,7 +3987,7 @@ export function CanvasSurface({
     );
     const px = cells * BASE_CELL_PX
       * worldLayerTransform(liveCameraRef.current, stateRef.current.viewport).scale;
-    return Math.max(px, 1);
+    return Math.max(px * draftSeenScale(segments), 1);
   };
 
   /** Live mirrored draft: the orbit copies of the in-flight segments,
@@ -3891,7 +4059,7 @@ export function CanvasSurface({
     const stroke = rgbCss(newShapeDraftColor(
       propsRef.current.newShapeStyle ?? DEFAULT_NEW_SHAPE_STYLE, propsRef.current.currentColor,
     ));
-    const widthPx = draftStrokeWidthPxFor(shapeDraftSubtype(g));
+    const widthPx = draftStrokeWidthPxFor(shapeDraftSubtype(g), segments);
     // …and the FILL the commit will wear (newShapeDraftFill): a shape that
     // lands filled is drawn filled under the finger, in the ink and at the
     // opacity it will land with, rather than as a wireframe that floods on
@@ -3987,17 +4155,13 @@ export function CanvasSurface({
     const vp = stateRef.current.viewport;
     const a = worldToScreen(g.start[0], g.start[1], cam, vp);
     const b = worldToScreen(g.end[0], g.end[1], cam, vp);
-    rect.setAttribute('x', String(Math.min(a.x, b.x)));
-    rect.setAttribute('y', String(Math.min(a.y, b.y)));
-    rect.setAttribute('width', String(Math.abs(b.x - a.x)));
-    rect.setAttribute('height', String(Math.abs(b.y - a.y)));
+    rect.setAttribute('d', seenBoxD(a, b, seeing()));
     updateDimsHud(draftCellBbox(g.start, g.end));
   };
 
   const clearPlaceBoxPreview = () => {
     hideDimsHud();
-    placeBoxRectRef.current?.setAttribute('width', '0');
-    placeBoxRectRef.current?.setAttribute('height', '0');
+    placeBoxRectRef.current?.setAttribute('d', '');
   };
 
   /** Advance a photos/text drag-to-place to the current cursor. Same rule as
@@ -4036,10 +4200,7 @@ export function CanvasSurface({
     const vp = stateRef.current.viewport;
     const a = worldToScreen(g.region.cellX, g.region.cellY, cam, vp);
     const b = worldToScreen(g.region.cellX + g.region.cellWidth, g.region.cellY + g.region.cellHeight, cam, vp);
-    rect.setAttribute('x', String(Math.min(a.x, b.x)));
-    rect.setAttribute('y', String(Math.min(a.y, b.y)));
-    rect.setAttribute('width', String(Math.abs(b.x - a.x)));
-    rect.setAttribute('height', String(Math.abs(b.y - a.y)));
+    rect.setAttribute('d', seenBoxD(a, b, seeing()));
     updateDimsHud(g.region);
   };
 
@@ -4478,15 +4639,11 @@ export function CanvasSurface({
   const updateMarqueePreview = (g: Extract<Gesture, { mode: 'marquee' }>, pt: { x: number; y: number }) => {
     const rect = marqueeRectRef.current;
     if (!rect) return;
-    rect.setAttribute('x', String(Math.min(g.downX, pt.x)));
-    rect.setAttribute('y', String(Math.min(g.downY, pt.y)));
-    rect.setAttribute('width', String(Math.abs(pt.x - g.downX)));
-    rect.setAttribute('height', String(Math.abs(pt.y - g.downY)));
+    rect.setAttribute('d', seenBoxD({ x: g.downX, y: g.downY }, pt, seeing()));
   };
 
   const clearMarqueePreview = () => {
-    marqueeRectRef.current?.setAttribute('width', '0');
-    marqueeRectRef.current?.setAttribute('height', '0');
+    marqueeRectRef.current?.setAttribute('d', '');
   };
 
   /** The marquee's world-cell rect from its two screen corners. */
@@ -4586,6 +4743,24 @@ export function CanvasSurface({
     ids: readonly string[], entry: (() => SessionEntry | null) | null,
   ) => {
     propsRef.current.gestures?.previewSelectionEntry?.(ids, entry);
+  };
+
+  /** The same for the two gestures on ONE node that the surface previews in
+   *  the world layer and hands no host: a twist and a corner resize. While
+   *  the host draws the page itself (`pageHidden`) that preview is not
+   *  seen, so the host is handed the entry to show. Nothing otherwise, so
+   *  no other host hears of them. */
+  const hiddenPreviewRef = useRef<readonly string[] | null>(null);
+  const previewWhileHidden = (id: string, entry: () => SessionEntry | null) => {
+    if (!pageHiddenRef.current) return;
+    if (hiddenPreviewRef.current?.[0] !== id) hiddenPreviewRef.current = [id];
+    previewSelectionEntry(hiddenPreviewRef.current!, entry);
+  };
+  const endHiddenPreview = () => {
+    const ids = hiddenPreviewRef.current;
+    if (!ids) return;
+    hiddenPreviewRef.current = null;
+    previewSelectionEntry(ids, null);
   };
 
   /** End a single-node drag's host preview, if one began: the drag hands
@@ -4723,8 +4898,8 @@ export function CanvasSurface({
     // the crop target.
     const cropId = propsRef.current.cropPanNodeId;
     if (cropId) {
-      const ha = hitTestAt(a);
-      const hb = hitTestAt(b);
+      const ha = hitTestAt(onPage(a));
+      const hb = hitTestAt(onPage(b));
       if (ha && hb && ha.id === cropId && hb.id === cropId) {
         propsRef.current.onSelect(cropId);
         gestureRef.current = {
@@ -4754,8 +4929,8 @@ export function CanvasSurface({
     // the first finger's down may have just selected the very object
     // under the pair, and that press-selection must not open the twist.
     const isSelected = (id: string) => selectionContains(sel, id);
-    const hitA = hitTestAt(a);
-    const hitB = hitTestAt(b);
+    const hitA = hitTestAt(onPage(a));
+    const hitB = hitTestAt(onPage(b));
 
     // A GROUP or a MULTI-SELECTION is one unit on the canvas (a tap on a
     // group selects it whole, filling selectedIds with every member; a
@@ -4794,8 +4969,9 @@ export function CanvasSurface({
       pxPerCell: pxPerCell(liveCameraRef.current, stateRef.current.viewport),
       hostDoc: propsRef.current.session.hostDoc,
     });
-    const insideUnit = (pt: { x: number; y: number }) => {
+    const insideUnit = (finger: { x: number; y: number }) => {
       if (!unit) return false;
+      const pt = onPage(finger);
       const cell = screenToWorld(pt.x, pt.y, liveCameraRef.current, stateRef.current.viewport);
       // The box as drawn: a bound group's is turned with it.
       return selectionBoxHitsCell(unit.grip, unit.angleDeg, cell.cellX, cell.cellY);
@@ -4945,11 +5121,11 @@ export function CanvasSurface({
    * selection it replaced, so a second finger can put that back.
    */
   const offerClaim = (
-    where: 'press' | 'grab', pt: { x: number; y: number }, e: React.PointerEvent,
+    where: 'press' | 'grab', seen: { x: number; y: number }, e: React.PointerEvent,
   ): boolean => {
     const hooks = propsRef.current.gestures;
     if (!hooks || (hooks.claimAt ?? 'press') !== where) return false;
-    const claim = hooks.onPointerDown?.(pt.x, pt.y, e);
+    const claim = hooks.onPointerDown?.(seen.x, seen.y, e);
     if (!claim) return false;
     claimedPointerRef.current = { pointerId: e.pointerId, claim };
     // A hold on what the hook grabbed opens the same radial menu a hold on
@@ -4960,10 +5136,10 @@ export function CanvasSurface({
     // could never open.
     if (hooks.holdOpensMenu?.()) {
       const pointerId = e.pointerId;
-      armLongPress(pt, () => {
+      armLongPress(onPage(seen), () => {
         if (claimedPointerRef.current?.pointerId !== pointerId) return;
         claimedPointerRef.current = null;
-        hooks.onPointerUp?.(pt.x, pt.y, 'cancel');
+        hooks.onPointerUp?.(seen.x, seen.y, 'cancel');
       });
     }
     return true;
@@ -4998,13 +5174,13 @@ export function CanvasSurface({
     cancelCameraTween(true);
     // Ignore pointers that start on the chrome overlays (buttons etc.).
     el.setPointerCapture(e.pointerId);
-    const pt = localPoint(e);
+    const seen = localPoint(e);
     // A PRIMARY pointer landing while pointers are still tracked proves
     // those never got their release (pointerRegistry.ts): forget them, or
     // this one finger pairs with a ghost and every drag zooms — the "stuck
     // in pinch mode" state a long Adrift session could fall into.
     if (tracksStalePointers(e.isPrimary, pointersRef.current.size)) cancelStaleGesture();
-    pointersRef.current.set(e.pointerId, pt);
+    pointersRef.current.set(e.pointerId, seen);
     if (pointersRef.current.size === 1) firstFingerDownAtRef.current = Date.now();
     // Multi-finger tap tracking (Facet parity): seed on the transition into a
     // 2+finger gesture, then track the max finger count reached. The snapshot
@@ -5034,6 +5210,12 @@ export function CanvasSurface({
     }
     if (beginTwoPointerGesture()) return;
     if (pointersRef.current.size !== 1) return;
+    // From here the press is read twice: `seen`, the finger itself, for the
+    // camera, the host's hooks and the tap slop, and `pt`, the point of the
+    // page under it, for everything that picks or places. One point, but on
+    // a bent page.
+    const pt = onPage(seen);
+    pressSeenRef.current = seen;
     // Forget the last press's front pick before anything can read it: the
     // gates below return early for presses that never reach the scene, and
     // one of those must not leave the pick a tool branch would have read.
@@ -5047,7 +5229,7 @@ export function CanvasSurface({
     // button is the one held: it is the desktop's camera and nothing else
     // (DrawBot's bug f1079398, where it fell to the simulation's lock).
     if (e.button === 1) {
-      beginMiddlePan(e, pt);
+      beginMiddlePan(e, seen);
       return;
     }
 
@@ -5062,7 +5244,7 @@ export function CanvasSurface({
     // the caret and nothing exercised the difference (CozyJournal's rig
     // claims at 'grab'). DrawBot's is the shipped order, and it is the one
     // `claimAt: 'press'` already documents; the canvas was what disagreed.
-    if (offerClaim('press', pt, e)) return;
+    if (offerClaim('press', seen, e)) return;
 
     // …then the lock on one-finger input: nothing is selected, drawn,
     // dragged or placed (the two-finger camera above is still live) — all
@@ -5070,7 +5252,7 @@ export function CanvasSurface({
     // pages with it, as a background tap does unlocked (canvasTap's
     // `lockedTapClearsSelection`).
     if (propsRef.current.inputLocked) {
-      gestureRef.current = { mode: 'lockedTap', startX: pt.x, startY: pt.y };
+      gestureRef.current = { mode: 'lockedTap', startX: seen.x, startY: seen.y };
       return;
     }
 
@@ -5085,7 +5267,7 @@ export function CanvasSurface({
       propsRef.current.onEditWhileDone();
       gestureRef.current = {
         mode: 'pan', startCamera: liveCameraRef.current,
-        startX: pt.x, startY: pt.y, moved: false, noTap: true,
+        startX: seen.x, startY: seen.y, moved: false, noTap: true,
       };
       return;
     }
@@ -5109,7 +5291,7 @@ export function CanvasSurface({
     if (!propsRef.current.session.activeTool) {
       gestureRef.current = {
         mode: 'pan', startCamera: liveCameraRef.current,
-        startX: pt.x, startY: pt.y, moved: false,
+        startX: seen.x, startY: seen.y, moved: false,
       };
       return;
     }
@@ -5134,7 +5316,7 @@ export function CanvasSurface({
     // risk two answers. Asked HERE and not at the top of the press, so the
     // gates above — the middle button, a claim, the lock, the done page,
     // the caret, the crop — cost no walk at all.
-    pressFrontPickRef.current = propsRef.current.gestures?.beforePick?.(pt.x, pt.y) ?? null;
+    pressFrontPickRef.current = propsRef.current.gestures?.beforePick?.(seen.x, seen.y) ?? null;
 
     const tool = propsRef.current.session.activeTool;
     // Selection first, for every tool that would otherwise create something
@@ -5312,7 +5494,7 @@ export function CanvasSurface({
         // set (docs/social_game_spec.md §7.3): a stroke that crosses the
         // midline is stopped at it.
         cellPoints: [regionClamp([cell.cellX, cell.cellY])],
-        screenPoints: [[pt.x, pt.y]],
+        screenPoints: [[seen.x, seen.y]],
       };
       gestureRef.current = draw;
       // No preview yet: nothing is being drawn until the finger crosses the
@@ -5334,7 +5516,7 @@ export function CanvasSurface({
       if (pointInPaintGuard(collectPaintGuards(containerRef.current), e.clientX, e.clientY)) {
         gestureRef.current = {
           mode: 'pan', startCamera: liveCameraRef.current,
-          startX: pt.x, startY: pt.y, moved: false,
+          startX: seen.x, startY: seen.y, moved: false,
         };
         return;
       }
@@ -5505,7 +5687,7 @@ export function CanvasSurface({
       // joint knobs pose here — the mannequin is poseable right in the
       // scene, and only its knobs are special; the rest of the figure is an
       // ordinary object.
-      if (offerClaim('grab', pt, e)) return;
+      if (offerClaim('grab', seen, e)) return;
       // A host item is drawn above the whole scene, so it is the topmost
       // thing under the finger: the press selects IT, not the node behind
       // it. Dragging one is the host's own gesture, claimed above on the
@@ -5539,19 +5721,19 @@ export function CanvasSurface({
     }
     gestureRef.current = {
       mode: 'pan', startCamera: liveCameraRef.current,
-      startX: pt.x, startY: pt.y, moved: false,
+      startX: seen.x, startY: seen.y, moved: false,
     };
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
     const pointers = pointersRef.current;
     if (!pointers.has(e.pointerId)) return;
-    const pt = localPoint(e);
-    pointers.set(e.pointerId, pt);
+    const seen = localPoint(e);
+    pointers.set(e.pointerId, seen);
     if (claimedPointerRef.current?.pointerId === e.pointerId) {
       // Any movement cancels a claimed hold's menu, as it does below.
       clearLongPressTimers();
-      propsRef.current.gestures?.onPointerMove?.(pt.x, pt.y, e);
+      propsRef.current.gestures?.onPointerMove?.(seen.x, seen.y, e);
       return;
     }
     // Multi-finger tap detection (Facet parity): once any tracked finger moves
@@ -5567,14 +5749,25 @@ export function CanvasSurface({
     // An open radial menu owns the touch: forward movement to it (the
     // shell routes these into the menu's drag-to-hover hit-test).
     if (superLongPressFiredRef.current) {
-      propsRef.current.onSuperLongPressMove?.(pt.x, pt.y);
+      propsRef.current.onSuperLongPressMove?.(seen.x, seen.y);
       return;
     }
     if (longPressFiredRef.current) {
-      propsRef.current.onLongPressMove?.(pt.x, pt.y);
+      propsRef.current.onLongPressMove?.(seen.x, seen.y);
       return;
     }
-    const g = gestureRef.current;
+    moveGesture(gestureRef.current, seen);
+    // The ring of a bent page follows whatever the gesture just wrote.
+    writeSeenOutline();
+  };
+
+  /** One pointer move of the gesture in flight. `seen` is the finger and
+   *  `pt` the point of the page under it, as onPointerDown reads a press. */
+  const moveGesture = (g: Gesture, seen: { x: number; y: number }) => {
+    const pointers = pointersRef.current;
+    const pt = onPage(seen);
+    /** How far the finger has come since it landed, for the tap slop. */
+    const travelled = () => Math.hypot(seen.x - pressSeenRef.current.x, seen.y - pressSeenRef.current.y);
     switch (g.mode) {
       case 'pinch': {
         const a = pointers.get(g.aId);
@@ -5613,6 +5806,7 @@ export function CanvasSurface({
           g.hostTwist.preview(live);
           return;
         }
+        previewWhileHidden(g.nodeId, () => buildManipulateNode(stateRef.current, g.nodeId, 1, live));
         const el = nodeEl(g.nodeId);
         if (el) el.style.transform = `rotate(${live - g.angle0}deg)`;
         if (selectionOutlineRef.current) {
@@ -5689,6 +5883,9 @@ export function CanvasSurface({
         g.lastFlip = flip;
         // A frame stretches as a whole — wrapper, border and outline, by
         // transform (see applyFramePreview). Nothing to rescale per-member.
+        previewWhileHidden(g.targetId, () => (g.frame
+          ? buildResizeFrame(stateRef.current, g.targetId, next)
+          : buildResizeNode(stateRef.current, g.targetId, next, flip)));
         if (g.frame) { applyFramePreview(g.targetId, next); return; }
         // Rescale the node exactly as the release will (previewResizedNode
         // shares buildResizeNode's gate and geometry adapter) and render THAT:
@@ -5737,8 +5934,8 @@ export function CanvasSurface({
         return;
       }
       case 'pan': {
-        const dx = pt.x - g.startX;
-        const dy = pt.y - g.startY;
+        const dx = seen.x - g.startX;
+        const dy = seen.y - g.startY;
         if (Math.hypot(dx, dy) > TAP_SLOP_PX) g.moved = true;
         applyLiveCamera(panBy(g.startCamera, dx, dy));
         return;
@@ -5758,7 +5955,7 @@ export function CanvasSurface({
         // A finger that holds still sends no move at all, which is why the
         // native app never showed it.
         if (!g.moved) {
-          if (Math.hypot(g.dx, g.dy) <= TAP_SLOP_PX) return;
+          if (travelled() <= TAP_SLOP_PX) return;
           g.moved = true;
         }
         // The outer node div lives in container units (1 cell = BASE_CELL_PX
@@ -5830,7 +6027,7 @@ export function CanvasSurface({
       }
       case 'marquee': {
         // Below the slop the press is still ambiguous (tap vs. marquee).
-        if (!g.active && Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+        if (!g.active && travelled() < TAP_SLOP_PX) return;
         g.active = true;
         updateMarqueePreview(g, pt);
         return;
@@ -5842,7 +6039,7 @@ export function CanvasSurface({
         // press crosses it the release is a tap, and the members hold still
         // rather than snapping to the grid and back.
         if (!g.moved) {
-          if (Math.hypot(g.dx, g.dy) <= TAP_SLOP_PX) return;
+          if (travelled() <= TAP_SLOP_PX) return;
           g.moved = true;
         }
         // Same snapped-delta preview as a single-node drag, anchored on the
@@ -5912,13 +6109,13 @@ export function CanvasSurface({
       case 'shape': {
         // Below the slop the press is still ambiguous (tap vs. draw) — Facet
         // defers the same way, so a stationary press falls through to select.
-        if (!g.active && Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+        if (!g.active && travelled() < TAP_SLOP_PX) return;
         advanceShapeDrag(g, pt);
         return;
       }
       case 'placeBox': {
         // Same tap-vs-drag deferral as 'shape'.
-        if (!g.active && Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+        if (!g.active && travelled() < TAP_SLOP_PX) return;
         advancePlaceBoxDrag(g, pt);
         return;
       }
@@ -5930,7 +6127,7 @@ export function CanvasSurface({
         // (and an armed tile) still drag out a fresh region to fill.
         if (propsRef.current.patternSubTool?.kind === 'reconcile') return;
         // Same tap-vs-drag deferral as 'placeBox'.
-        if (!g.active && Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+        if (!g.active && travelled() < TAP_SLOP_PX) return;
         advancePatternRegionDrag(g, pt);
         return;
       }
@@ -5938,7 +6135,7 @@ export function CanvasSurface({
         // Below the slop the press may yet become a pinch — same deferral as
         // 'paint'; once crossed, the down point stamps first, then the trail.
         if (!g.stamped) {
-          if (Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+          if (travelled() < TAP_SLOP_PX) return;
           g.stamped = true;
           applyPatternToolAtPoint(g, { x: g.downX, y: g.downY });
         }
@@ -5950,7 +6147,7 @@ export function CanvasSurface({
         // still ambiguous (tap vs. stroke); once crossed, the down point's
         // cell stamps first, then every cell the trail crosses.
         if (!g.active) {
-          if (Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+          if (travelled() < TAP_SLOP_PX) return;
           g.active = true;
           stampTileTrail(g, { x: g.downX, y: g.downY });
         }
@@ -5961,7 +6158,7 @@ export function CanvasSurface({
         // Below the slop the press is still ambiguous (tap vs. draw) — the
         // same deferral 'shape' and 'placeBox' make.
         if (!g.moved) {
-          if (Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+          if (travelled() < TAP_SLOP_PX) return;
           g.moved = true;
         }
         const raw = screenToWorld(pt.x, pt.y, liveCameraRef.current, stateRef.current.viewport);
@@ -5970,7 +6167,7 @@ export function CanvasSurface({
         const last = g.cellPoints[g.cellPoints.length - 1];
         if (Math.hypot(cell.cellX - last[0], cell.cellY - last[1]) >= DRAW_MIN_DIST_CELLS) {
           g.cellPoints.push([cell.cellX, cell.cellY]);
-          g.screenPoints.push([pt.x, pt.y]);
+          g.screenPoints.push([seen.x, seen.y]);
         }
         updateDrawPreview(g.screenPoints, g.cellPoints);
         return;
@@ -5982,7 +6179,7 @@ export function CanvasSurface({
         // dab lands at the DOWN point, so the stroke starts where the finger
         // did rather than a few px along it.
         if (!g.stamped) {
-          if (Math.hypot(pt.x - g.downX, pt.y - g.downY) < TAP_SLOP_PX) return;
+          if (travelled() < TAP_SLOP_PX) return;
           g.stamped = true;
           stampPaintAt(g, { x: g.downX, y: g.downY });
         }
@@ -6038,7 +6235,8 @@ export function CanvasSurface({
     // fresh rather than read off `pressFrontPickRef`, because a tap settles
     // from branches the press router's set never ran through (a marquee
     // below the slop, a tile stamp that never stamped).
-    const picked = propsRef.current.gestures?.beforePick?.(pt.x, pt.y) ?? null;
+    const seen = seenAt(pt);
+    const picked = propsRef.current.gestures?.beforePick?.(seen.x, seen.y) ?? null;
     if (picked !== null) {
       propsRef.current.onSelect(picked);
       return;
@@ -6135,7 +6333,7 @@ export function CanvasSurface({
         // tap that close to any floating chrome is meant for the chrome,
         // and a thing placed there is a silent wrong edit. Asked before
         // the cell, because there is then no cell to speak of.
-        if (place?.clearOfOverlay && overlayNearTap(pt)) return;
+        if (place?.clearOfOverlay && overlayNearTap(seen)) return;
         const s = stateRef.current;
         const cell = screenToWorld(pt.x, pt.y, liveCameraRef.current, s.viewport);
         // …and snapped, for a tool that asks: it lands on an intersection
@@ -6211,6 +6409,7 @@ export function CanvasSurface({
     if (g.mode === 'pinch' || g.mode === 'pan') {
       propsRef.current.onCameraCommit(liveCameraRef.current);
     }
+    writeSeenOutline();
     gestureRef.current = { mode: 'idle' };
     pointersRef.current.clear();
     multiTapMaxFingersRef.current = 0;
@@ -6233,12 +6432,13 @@ export function CanvasSurface({
   const endGesture = (e: React.PointerEvent, cancelled: boolean) => {
     const pointers = pointersRef.current;
     if (!pointers.has(e.pointerId)) return;
-    const pt = localPoint(e);
+    const seen = localPoint(e);
+    const pt = onPage(seen);
     pointers.delete(e.pointerId);
     if (claimedPointerRef.current?.pointerId === e.pointerId) {
       claimedPointerRef.current = null;
       clearLongPressTimers();
-      propsRef.current.gestures?.onPointerUp?.(pt.x, pt.y, cancelled ? 'cancel' : 'release');
+      propsRef.current.gestures?.onPointerUp?.(seen.x, seen.y, cancelled ? 'cancel' : 'release');
       return;
     }
     const g = gestureRef.current;
@@ -6391,7 +6591,7 @@ export function CanvasSurface({
         gestureRef.current = { mode: 'idle' };
         const sel = propsRef.current.session;
         if (lockedTapClearsSelection({
-          movedPx: Math.hypot(pt.x - g.startX, pt.y - g.startY),
+          movedPx: Math.hypot(seen.x - g.startX, seen.y - g.startY),
           slopPx: TAP_SLOP_PX,
           hasSelection: !!sel.selectedId || sel.selectedIds.length > 0,
           cancelled,
@@ -6405,7 +6605,7 @@ export function CanvasSurface({
         // across the page and lifted is not the second half of a double.
         gestureRef.current = { mode: 'idle' };
         if (cancelled) return;
-        if (Math.hypot(pt.x - g.startX, pt.y - g.startY) > TAP_SLOP_PX) return;
+        if (Math.hypot(seen.x - pressSeenRef.current.x, seen.y - pressSeenRef.current.y) > TAP_SLOP_PX) return;
         propsRef.current.onNodeTap(g.nodeId, g.wasSelected);
         return;
       }
@@ -6512,9 +6712,10 @@ export function CanvasSurface({
         gestureRef.current = pointers.size === 1
           ? (() => {
               const [remaining] = [...pointers.values()];
+              const from = onPage(remaining);
               return {
                 mode: 'cropPan' as const, nodeId: g.nodeId,
-                startX: remaining.x, startY: remaining.y, dx: 0, dy: 0,
+                startX: from.x, startY: from.y, dx: 0, dy: 0,
               };
             })()
           : { mode: 'idle' as const };
@@ -6817,6 +7018,8 @@ export function CanvasSurface({
       && canResizeMultiSelection(state, session.selectedIds),
     [state, session.selectedIds, multiSelectionBox],
   );
+  const showResizeHandles = (multiSelectionBox ? multiResizable : selectionBox?.resizable === true)
+    && !arrangeModeNoScale(session.activeTool, arrangeMode);
   const selectedAngleDeg = multiSelectionFrame ? multiSelectionFrame.angleDeg : selectionBox?.angleDeg ?? 0;
   // The pattern that is OPEN FOR EDITING (tileEditPatternId): its own box,
   // framed below with the doubled ring — the page's one sign that this
@@ -6944,6 +7147,7 @@ export function CanvasSurface({
   paintVeilGeomRef.current = paintVeilOn
     ? { box: outlineBox!, angleDeg: selectedAngleDeg, shape: shapeOutlinePath }
     : null;
+  seenShapeRef.current = shapeOutlinePath;
   // The axes follow the spec the stamps use: with a pattern selected, its
   // own box — centred on it and stopping at its edges (bounded).
   // …scoped to the selected pattern, or to the grid the tile tool is
@@ -7249,8 +7453,8 @@ export function CanvasSurface({
       }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={(e) => endGesture(e, false)}
-      onPointerCancel={(e) => endGesture(e, true)}
+      onPointerUp={(e) => { endGesture(e, false); writeSeenOutline(); }}
+      onPointerCancel={(e) => { endGesture(e, true); writeSeenOutline(); }}
     >
       {/* The grid, opaque: not mounted at all on a see-through surface. */}
       {seeThrough ? null : (
@@ -7370,6 +7574,9 @@ export function CanvasSurface({
               // value; applyLiveCamera keeps it in step thereafter.
               [ZOOM_INV_VAR]: String(zoomInvRef.current || (t.scale > 0 ? 1 / t.scale : 1)),
               pointerEvents: 'none',
+              // A bent page's ring is drawn in screen space from what this
+              // element says (writeSeenOutline), so it stays, unseen.
+              ...(pageWarp ? { visibility: 'hidden' } : null),
               // The `turnLive.ts` fade: while a host's own turn is in flight the
               // outline's opacity is dropped to 0 by hand (and put back on
               // settle); this transition is what makes both edges a fade.
@@ -7426,8 +7633,7 @@ export function CanvasSurface({
                 shown where the grab would be refused. The same gates route the
                 press (hitSelectionCorner / beginMultiCornerResize), so the two
                 cannot drift. */}
-            {(multiSelectionBox ? multiResizable : selectionBox!.resizable)
-              && !arrangeModeNoScale(session.activeTool, arrangeMode)
+            {showResizeHandles
               ? SELECTION_CORNERS.map(([h, v]) => (
                 <div
                   key={`${h}-${v}`}
@@ -7548,7 +7754,7 @@ export function CanvasSurface({
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
           aria-hidden
         >
-          {shapeOutlinePath ? (
+          {shapeOutlinePath && !pageWarp ? (
             /* Move / Rotate: the lit hole is the object's OWN BORDER, the
                same border the ring above traces, instead of the rectangle
                around it — on a triangle, a curve or a letterform the box
@@ -7614,6 +7820,32 @@ export function CanvasSurface({
           )}
         </svg>
       ) : null}
+      {/* The selection's ring and handles on a BENT page (writeSeenOutline):
+          drawn where the page is seen, in screen space, so the ring curves
+          with it and the handles keep their size. The ring first, then one
+          handle per corner, under the same gates as the flat page's. */}
+      {pageWarp && outlineBox && !patternEditReplacesSelectionBox ? (
+        <svg
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+          aria-hidden
+        >
+          <g ref={seenOutlineRef} data-seen-outline="">
+            <path
+              d="" fill="none" stroke={selectionRingColor} strokeWidth={SELECTION_BORDER_PX}
+              strokeLinejoin="round" strokeLinecap="round"
+            />
+            {showResizeHandles ? SELECTION_CORNERS.map(([h, v]) => (
+              <rect
+                key={`${h}-${v}`}
+                // The stroke is drawn on the edge, half of it outside.
+                x={(1 - HANDLE_SIZE_PX) / 2} y={(1 - HANDLE_SIZE_PX) / 2}
+                width={HANDLE_SIZE_PX - 1} height={HANDLE_SIZE_PX - 1}
+                fill={HANDLE_FILL} stroke={HANDLE_BORDER} strokeWidth={1}
+              />
+            )) : null}
+          </g>
+        </svg>
+      ) : null}
       {/* Freehand draw + line/arc draft previews (screen space; direct
           attribute mutation — never React state, per the 90 fps rule). BOTH
           drafts carry their stroke width imperatively so they match the
@@ -7627,16 +7859,16 @@ export function CanvasSurface({
         {/* Photos / text drag-to-place marquee: the rect the new node will
             occupy (see the 'placeBox' gesture), drawn like the selection
             outline so the box you drag reads as the box you'll get. */}
-        <rect
+        <path
           ref={placeBoxRectRef}
-          width={0} height={0} fill="none"
+          d="" fill="none"
           stroke={SELECTION_COLOR} strokeWidth={SELECTION_BORDER_PX}
         />
         {/* Marquee selection rect (arrange tool drag on empty canvas): dashed
             so it reads as "selecting", not as an object's own outline. */}
-        <rect
+        <path
           ref={marqueeRectRef}
-          width={0} height={0}
+          d=""
           fill="rgba(56, 189, 248, 0.08)"
           stroke={SELECTION_COLOR} strokeWidth={1} strokeDasharray="6 4"
         />

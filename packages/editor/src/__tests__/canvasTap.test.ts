@@ -732,7 +732,7 @@ describe('a tap on a canvas whose one-finger input is LOCKED', () => {
 
     test('turns a locked press into a lockedTap gesture instead of dropping it', () => {
       expect(SRC).toMatch(
-        /if \(propsRef\.current\.inputLocked\) \{\s*gestureRef\.current = \{ mode: 'lockedTap', startX: pt\.x, startY: pt\.y \};\s*return;\s*\}/,
+        /if \(propsRef\.current\.inputLocked\) \{\s*gestureRef\.current = \{ mode: 'lockedTap', startX: seen\.x, startY: seen\.y \};\s*return;\s*\}/,
       );
       expect(SRC).not.toMatch(/if \(propsRef\.current\.inputLocked\) return;/);
     });
@@ -752,8 +752,8 @@ describe('a tap on a canvas whose one-finger input is LOCKED', () => {
       // the desktop's camera through the lock as the two-finger pinch is
       // (bug f1079398). Everything else — the done-page gate, the caret,
       // the crop, every tool — is downstream of the lock.
-      const mid = SRC.indexOf('if (e.button === 1) {\n      beginMiddlePan(e, pt);');
-      const claim = SRC.indexOf("if (offerClaim('press', pt, e)) return;");
+      const mid = SRC.indexOf('if (e.button === 1) {\n      beginMiddlePan(e, seen);');
+      const claim = SRC.indexOf("if (offerClaim('press', seen, e)) return;");
       const lock = SRC.indexOf('if (propsRef.current.inputLocked) {');
       const done = SRC.indexOf('if (propsRef.current.onEditWhileDone) {');
       expect(mid).toBeGreaterThan(0);

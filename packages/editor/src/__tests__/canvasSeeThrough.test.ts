@@ -46,8 +46,12 @@ describe('CanvasSurface’s pageHidden prop', () => {
   test('takes the world layer’s opacity alone, and writes nothing when it is off', () => {
     const world = sliceBetween(SRC, '        ref={worldRef}\n', '      >\n');
     expect(world).toContain('...(pageHidden ? { opacity: 0 } : null),');
-    // The one place it is read: no gesture, pick or mount asks about it.
-    expect(SRC.match(/\bpageHidden\b(?! = false|\?:)/g)).toHaveLength(1);
+    // The one place it is drawn by. The gestures read the ref beside it, to
+    // hand the host the previews this hides, and no pick or mount asks.
+    const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code.match(/\bpageHidden\b(?! = false|\?:)/g)).toHaveLength(3);
+    expect(code).toContain('const pageHiddenRef = useRef(pageHidden);');
+    expect(code).toContain('pageHiddenRef.current = pageHidden;');
   });
 
   test('leaves what is drawn in screen space showing: the marquee is outside the world layer', () => {
