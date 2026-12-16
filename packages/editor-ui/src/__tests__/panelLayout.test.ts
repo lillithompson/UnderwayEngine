@@ -88,6 +88,8 @@ describe('the panel’s two pages', () => {
     // fires for the swipe and the dots regardless, so the host's button can
     // read as lit while the sheet stands.
     expect(PANEL).toContain('const sheetWanted = model.editOpen ?? localSheetWanted;');
+    // …and a host that drops it drops the page the panel keeps, which would hold it up.
+    expect(PANEL).toContain('if (model.editOpen === false) setLocalSub(null);\n  }, [model.editOpen]);');
     expect(PANEL).toContain('setLocalSheetWanted(open);');
     expect(PANEL).toContain('onEditOpenChange?.(open);');
     const adapter = readFileSync(resolve(__dirname, '..', 'adapter.ts'), 'utf8');

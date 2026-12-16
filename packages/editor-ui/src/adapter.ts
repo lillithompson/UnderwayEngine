@@ -744,7 +744,8 @@ export interface ObjectPropertiesModel {
    * edit dot raises the sheet, a downward swipe or the common dot drops
    * it. Pass it (with {@link onEditOpenChange}, which the panel calls for
    * every one of those gestures) and the HOST owns it, so chrome outside
-   * the panel — a floating Edit button — can raise the same sheet.
+   * the panel — a floating Edit button — can raise the same sheet. A host
+   * that sets it false drops the sheet, with any page the panel keeps open.
    *
    * Either way a page the host opens itself (the pattern capsule's Tools)
    * still brings the sheet up to hold it.

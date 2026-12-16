@@ -1030,6 +1030,13 @@ export function ObjectPropertiesPanel({
     // sheet being up without a page, and on the selection changing under it.
   }, [sheetOpen, submenuOpen, typeSig]);
 
+  // A host that drops the sheet (`editOpen` to false) drops the page it held:
+  // the pages whose open state is the panel's own, every host page among them,
+  // the host cannot close itself, and one left open holds the sheet up.
+  useEffect(() => {
+    if (model.editOpen === false) setLocalSub(null);
+  }, [model.editOpen]);
+
   // Every page folds away with the panel — and the sheet with it.
   useEffect(() => {
     if (!model.visible) closeSheetRef.current();
