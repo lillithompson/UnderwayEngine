@@ -12,7 +12,7 @@ import {
   shapePatternGrid, shapePatternSpanOfWidth, shapePatternStrokeWidthCells,
 } from '@/engine/shapePatternFill';
 import type {
-  BorderModel, CommonAction, EndpointsModel, FramingModel, GlowKind, GlowModel, HostPagesModel,
+  BorderModel, CommonAction, EndpointsModel, FramingModel, GlowKind, GlowModel, HostCommonAction, HostPagesModel,
   LineStyleModel, ObjectPropertiesModel, OpacityModel, ShadowModel, SVGSubtypeKind, TextFontOption,
   TextStyleModel, TintModel,
 } from '@/editor-ui/adapter';
@@ -662,6 +662,7 @@ export interface PanelModelInput {
    *  withholds — the one seam (§4.1). */
   hostPages?: HostPagesModel;
   hiddenCommonActions?: readonly CommonAction[];
+  hostCommonActions?: readonly HostCommonAction[];
   /** The colour in hand: a first border and a pattern's fallback ink. */
   currentColor: RGBColor;
   /** Which stop of a gradient fill the Fill page has selected. */
@@ -682,7 +683,7 @@ export interface PanelModelInput {
 export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
   const {
     session, facts: f, visible, safeTop, hiddenShapePages, fillColorNote, shapePatternFills, fonts,
-    copiesSticky, hostPages, hiddenCommonActions, currentColor, svgFillSelectedStop,
+    copiesSticky, hostPages, hiddenCommonActions, hostCommonActions, currentColor, svgFillSelectedStop,
     defaultFrameBackground,
   } = input;
   const {
@@ -1077,6 +1078,7 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
     // rig pages. The panel checks them before the vectors'.
     hostPages,
     hiddenCommonActions,
+    hostCommonActions,
     // Frame options (background / shadow / border / ungroup). Gated on an
     // unlocked frame — a locked frame shows only the common actions.
     showFrameOptions: frameEditable,

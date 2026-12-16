@@ -461,11 +461,13 @@ describe('buildPanelModel', () => {
   test('the host’s pages and its hidden common actions pass through — the one seam', () => {
     const { session, shapeId } = populated();
     const hostPages = { id: 'bot_a', pages: [{ key: 'processes', label: 'Processes', rows: [] }] };
+    const hostCommonActions = [{ key: 'points', label: 'Vertices', icon: 'vector-polygon', on: false, onPress() {} }];
     const m = modelOf(select(session, shapeId), {
-      hostPages, hiddenCommonActions: ['duplicate'],
+      hostPages, hiddenCommonActions: ['duplicate'], hostCommonActions,
     });
     expect(m.hostPages).toBe(hostPages);
     expect(m.hiddenCommonActions).toEqual(['duplicate']);
+    expect(m.hostCommonActions).toBe(hostCommonActions);
     // An app with no host pages passes none, and the panel falls through to
     // the kind's own row.
     expect(modelOf(select(session, shapeId)).hostPages).toBeUndefined();

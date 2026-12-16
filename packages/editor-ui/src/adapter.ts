@@ -175,6 +175,21 @@ export interface HostPagesModel {
  *  page of rules with nothing on it to act on — Delete included. */
 export type CommonAction = 'rotate' | 'mirrorH' | 'mirrorV' | 'duplicate' | 'lock' | 'delete';
 
+/** A button of the host's own on the common row, for what a selection of its
+ *  own kind does that no object does (a tile's Vertices). It stands where
+ *  the actions it withholds stood, before Properties. */
+export interface HostCommonAction {
+  /** Unique among the model's. */
+  key: string;
+  /** What it is called: spoken, and shown while it is hovered. */
+  label: string;
+  /** A MaterialCommunityIcons name. */
+  icon: string;
+  /** Is what it turns on, on: lit, and spoken as pressed. Left out of one that only does something. */
+  on?: boolean;
+  onPress(): void;
+}
+
 /** A structural RGB color so the package doesn't depend on the engine's
  *  RGBColor. Channels are 0–255. */
 export interface RGBLike {
@@ -856,6 +871,8 @@ export interface ObjectPropertiesModel {
   hostPages?: HostPagesModel;
   /** Common-row buttons not drawn for this selection (see CommonAction). */
   hiddenCommonActions?: readonly CommonAction[];
+  /** The host's own buttons on the common row (see HostCommonAction), before Properties. */
+  hostCommonActions?: readonly HostCommonAction[];
   /** Selection is a vector (SVG) object: the panel's second row shows that
    *  subtype's option menu — see `svgSubtype` for which one, and
    *  `SVG_EDIT_OPTIONS` for the options each subtype offers. Mutually

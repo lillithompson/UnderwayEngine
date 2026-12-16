@@ -588,6 +588,18 @@ describe('the surface’s wiring of the seam', () => {
     expect(SRC).toContain('const front = pressFrontPickRef.current;');
   });
 
+  test('tells the host of a marquee before it asks the scene what the rect touched', () => {
+    const told = SRC.indexOf('propsRef.current.gestures?.beforeMarquee?.(rect);');
+    const asked = SRC.indexOf('propsRef.current.onSelectMany(marqueeHitIds(stateRef.current, rect,');
+    expect(told).toBeGreaterThan(0);
+    expect(asked).toBeGreaterThan(told);
+    // Once, and only of a marquee that was let go of: a tap and a cancel have gone by then.
+    expect(SRC.split('beforeMarquee?.(').length).toBe(2);
+    const release = SRC.slice(SRC.lastIndexOf("case 'marquee': {", told), told);
+    expect(release).toContain('if (cancelled) return;');
+    expect(release).toContain('if (!g.active) { settleTap(pt); return; }');
+  });
+
   test('a settled tap asks the host fresh rather than reading the press’s pick', () => {
     // A tap settles from branches the press router's set never ran through
     // — a marquee below the slop, a tile stamp that never stamped.

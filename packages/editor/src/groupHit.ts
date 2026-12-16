@@ -30,11 +30,13 @@ import type { CellBbox } from '@/editor/resizeMath';
 // already-selected object's box re-grabs it — is honoured as is: what it
 // returns is returned untouched.
 
-/** The scene object a press at world cell (`cellX`, `cellY`) selects. */
+/** The scene object a press at world cell (`cellX`, `cellY`) selects.
+ *  `pixelsOnly`: a loose node answers for its ink alone, with no fallback
+ *  to its box; a plain group still answers for its whole box. */
 export function findSelectableAtCell(
-  state: CompositionState, cellX: number, cellY: number,
+  state: CompositionState, cellX: number, cellY: number, options?: { pixelsOnly?: boolean },
 ): { kind: CompItemKind; id: string } | null {
-  const hit = findSceneObjectAtCell(state, cellX, cellY);
+  const hit = findSceneObjectAtCell(state, cellX, cellY, options);
   if (hit && state.selectedFigureIds.has(hit.id)) return hit;
   // A pixel hit ON a member of the group whose box answers is the better
   // answer for that group (the member under the finger, not the front-most).

@@ -64,6 +64,16 @@ describe('CanvasSurface’s pageHidden prop', () => {
   });
 });
 
+describe('CanvasSurface’s pickInkOnly prop', () => {
+  test('is optional, off when left out, and read by the one walk that picks', () => {
+    const props = sliceBetween(SRC, '\ninterface CanvasSurfaceProps {', '\n}\n');
+    expect(props).toMatch(/\*\/\n {2}pickInkOnly\?: boolean;\n/);
+    expect(sliceBetween(SRC, '\nexport function CanvasSurface({', '}: CanvasSurfaceProps)')).toContain(' pickInkOnly = false,');
+    expect(SRC.split('findSelectableAtCell(s,')).toHaveLength(2);
+    expect(SRC).toContain('findSelectableAtCell(s, cell.cellX, cell.cellY, { pixelsOnly: pickInkOnlyRef.current })');
+  });
+});
+
 describe('a surface with no GL grid boots and resizes without one', () => {
   test('the first frame is signalled once, by whichever boot comes first', () => {
     const signal = declarationBody(SRC, 'signalFirstFrame');

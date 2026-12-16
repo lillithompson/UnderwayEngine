@@ -483,6 +483,15 @@ interface CanvasSurfaceProps {
    */
   pageHidden?: boolean;
   /**
+   * Something of the host's lies behind every drawing and is picked by a
+   * tap that finds none (a tiling's tiles). Then a drawing answers for its
+   * ink and not for the empty space in its box, as it does with another
+   * drawing behind it: the host's thing is what is seen there. The
+   * selected one still keeps the presses on its box, and a group its own.
+   * Off when left out: a tap in a wiggly line's box finds the line.
+   */
+  pickInkOnly?: boolean;
+  /**
    * The host draws the page BENT (pageWarp.ts): where each point of the
    * flat page is seen. The document, its grid and every entry stay flat.
    * A finger is taken back to the point of the flat page under it before
@@ -1121,7 +1130,7 @@ export function CanvasSurface({
   onSuperLongPress, onSuperLongPressMove, onSuperLongPressUp,
   ghosts,
   editableRegion, regionChrome, markers, forwardArrow, underlay, veiledIds, revealRect,
-  seeThrough = false, pageHidden = false, pageWarp = null,
+  seeThrough = false, pageHidden = false, pickInkOnly = false, pageWarp = null,
   onCanvasPointerDown,
   hostTools, openTrace, gestures, layers, surfaceHandle,
 }: CanvasSurfaceProps) {
@@ -1275,6 +1284,8 @@ export function CanvasSurface({
   pageWarpRef.current = pageWarp;
   const pageHiddenRef = useRef(pageHidden);
   pageHiddenRef.current = pageHidden;
+  const pickInkOnlyRef = useRef(pickInkOnly);
+  pickInkOnlyRef.current = pickInkOnly;
   /** The selection's ring and handles under a warp (writeSeenOutline): the
    *  <g> they stand in, and the object's own border as rings of its box,
    *  sampled once per path. */
@@ -1965,7 +1976,7 @@ export function CanvasSurface({
     const cell = screenToWorld(pt.x, pt.y, s.camera, s.viewport);
     // The pixel walk, with a plain group answering for its whole box
     // (groupHit.ts) — the eyedropper below keeps the literal pixel stack.
-    const hit = findSelectableAtCell(s, cell.cellX, cell.cellY);
+    const hit = findSelectableAtCell(s, cell.cellX, cell.cellY, { pixelsOnly: pickInkOnlyRef.current });
     // A frame's boundary rect (its background) is not tap-selectable — frames
     // are chosen from the Scene Outline only. The boundary is back-most, so
     // there's nothing selectable behind it: treat it as an empty-canvas hit.
@@ -6671,8 +6682,9 @@ export function CanvasSurface({
         if (!g.active) { settleTap(pt); return; }
         // Select everything the rect touched. The shell normalizes the id
         // list (0 → clear, 1 → single, 2+ → multi with the combined box).
-        propsRef.current.onSelectMany(marqueeHitIds(
-          stateRef.current, marqueeCellRect(g, pt), propsRef.current.session.hostDoc));
+        const rect = marqueeCellRect(g, pt);
+        propsRef.current.gestures?.beforeMarquee?.(rect);
+        propsRef.current.onSelectMany(marqueeHitIds(stateRef.current, rect, propsRef.current.session.hostDoc));
         return;
       }
       case 'multiDrag': {

@@ -261,6 +261,16 @@ export interface GestureHooks {
    * home beats two.
    */
   beforePick?: (x: number, y: number) => string | null;
+  /**
+   * A marquee is being let go of over `rect`, in world cells: told once,
+   * just before the scene is asked what it touched. For a host that shows
+   * one drawing in many places (a tiling, every copy of a tile) and keeps
+   * it in one: it brings what the rect caught to where it was caught, in
+   * the session, and the answer is then read off the scene as it stands
+   * (the host renders before it returns, `flushSync`). It is told of a
+   * rect that caught nothing as well, so what a marquee lets go of, it can.
+   */
+  beforeMarquee?: (rect: CellBbox) => void;
 }
 
 /**

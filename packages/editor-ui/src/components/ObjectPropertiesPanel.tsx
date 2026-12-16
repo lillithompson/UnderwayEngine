@@ -70,6 +70,7 @@ import {
   PANEL_INK,
   PANEL_TRACK,
   PATTERN_ACTIVE,
+  STATE_ACTIVE,
 } from '../theme';
 
 // Facet's ObjectPropertiesPanel: a bottom sheet that slides up (150ms) when
@@ -250,10 +251,12 @@ const CommonTipsContext = createContext<CommonTips | null>(null);
 // rather than spreading a window apart, and the one under the pointer is lit
 // and names itself — `label`, and `shortcut` where the host binds a key —
 // in a label over the panel (logic/panelLayout.ts, report f651fb58).
-function GridButton({ label, icon, iconColor, onPress, compact, shortcut }: {
+function GridButton({ label, icon, iconColor, pressed, onPress, compact, shortcut }: {
   label: string;
   icon: string;
   iconColor?: string;
+  /** Is what the button turns on, on: spoken with the label. Not said of one that only does something. */
+  pressed?: boolean;
   onPress?: () => void;
   compact: boolean;
   /** The key the host binds to this action (the panel's commonShortcuts),
@@ -279,6 +282,7 @@ function GridButton({ label, icon, iconColor, onPress, compact, shortcut }: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={pressed === undefined ? undefined : { selected: pressed }}
       onPress={onPress}
       onHoverIn={tips ? () => setHovered(true) : undefined}
       onHoverOut={tips ? () => setHovered(false) : undefined}
@@ -2139,6 +2143,18 @@ export function ObjectPropertiesPanel({
       compact={compact}
       shortcut={commonShortcuts?.lock}
     />,
+    // …and the host's own, for what a thing of its kind does.
+    ...(model.hostCommonActions ?? []).map((a) => (
+      <GridButton
+        key={`host:${a.key}`}
+        label={a.label}
+        icon={a.icon}
+        iconColor={a.on ? STATE_ACTIVE : undefined}
+        pressed={a.on}
+        onPress={a.onPress}
+        compact={compact}
+      />
+    )),
     // …then the way into the type pages: the sheet the row's sideways swipe
     // also raises (openSheet — one opener, so the button and the gesture
     // can't land differently). Absent on a selection with no pages to open

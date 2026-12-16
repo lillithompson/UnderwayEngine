@@ -77,3 +77,20 @@ describe('a line of words on a host page (the note row)', () => {
     expect(BAR).toContain("<NoteRow text={row.text} lines={row.lines} warn={row.tone === 'warn'} />");
   });
 });
+
+describe('the host’s own buttons on the common row (hostCommonActions)', () => {
+  it('is an optional list beside the actions a selection withholds', () => {
+    expect(ADAPTER).toContain('hostCommonActions?: readonly HostCommonAction[];');
+  });
+
+  it('stands after Lock and before Properties, lit while what it turns on is on', () => {
+    const row = PANEL.slice(PANEL.indexOf('const row1: React.ReactNode[] = ['), PANEL.indexOf('const hiddenCommon = '));
+    const own = row.indexOf('(model.hostCommonActions ?? []).map(');
+    expect(own).toBeGreaterThan(row.indexOf('key="lock"'));
+    expect(own).toBeLessThan(row.indexOf('key="properties"'));
+    expect(row).toContain('iconColor={a.on ? STATE_ACTIVE : undefined}');
+    expect(row).toContain('pressed={a.on}');
+    // Its key cannot be one of the row's own, so no withheld action takes it away.
+    expect(row).toContain('key={`host:${a.key}`}');
+  });
+});
