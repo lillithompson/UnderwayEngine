@@ -178,6 +178,39 @@ describe('the graph is the outline', () => {
     expect(g.roots).toEqual(['outer']);
   });
 
+  test('a group paints where its back-most leaf does, at any depth', () => {
+    const g = fromLegacy(makeState({
+      images: [
+        image({ id: 'img_0', groupId: 'deep' }), image({ id: 'img_1', groupId: 'g1' }),
+        image({ id: 'img_2', groupId: 'g1' }), image({ id: 'img_3' }),
+      ],
+      groups: [
+        group({ id: 'g1' }), group({ id: 'mid', parentGroupId: 'g1' }),
+        group({ id: 'deep', parentGroupId: 'mid' }), group({ id: 'empty', parentGroupId: 'g1' }),
+      ],
+      // Painted back to front: img_1, img_3, img_0 (three groups down), img_2.
+      sceneOrder: ['img_1', 'img_3', 'img_0', 'img_2'],
+    }));
+    // A group with no leaf has no place in the paint order: it comes last.
+    expect(getNode(g, 'g1')!.children).toEqual(['img_1', 'mid', 'img_2', 'empty']);
+    expect(g.roots).toEqual(['g1', 'img_3']);
+  });
+
+  test('a group’s place is found once however deep it is nested', () => {
+    // Asked for again by every ancestor, over a scan of every node, this
+    // would not finish inside the test's time.
+    const depth = 1000;
+    const g = fromLegacy(makeState({
+      images: Array.from({ length: depth }, (_, i) => image({ id: `img_${i}`, groupId: `g${i}` })),
+      groups: Array.from({ length: depth }, (_, i) => group({ id: `g${i}`, ...(i > 0 ? { parentGroupId: `g${i - 1}` } : {}) })),
+      sceneOrder: Array.from({ length: depth }, (_, i) => `img_${depth - 1 - i}`),
+    }));
+    expect(g.roots).toEqual(['g0']);
+    // The deepest leaf is the back-most, so each nested group is under its sibling leaf.
+    expect(getNode(g, 'g0')!.children).toEqual(['g1', 'img_0']);
+    expect(getNode(g, 'g500')!.children).toEqual(['g501', 'img_500']);
+  });
+
   test('a parent cycle in broken data terminates instead of hanging', () => {
     const state = makeState({
       groups: [group({ id: 'a', parentGroupId: 'b' }), group({ id: 'b', parentGroupId: 'a' })],

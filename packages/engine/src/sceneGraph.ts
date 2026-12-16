@@ -1070,33 +1070,40 @@ function linkChildren(nodes: Map<string, SceneNode>, sceneOrder: readonly string
   const rank = new Map<string, number>();
   sceneOrder.forEach((id, i) => rank.set(id, i));
 
+  const byParent = new Map<string | undefined, string[]>();
+  for (const [id, node] of nodes) {
+    const bucket = byParent.get(node.parentId);
+    if (bucket) bucket.push(id);
+    else byParent.set(node.parentId, [id]);
+  }
+
   // A group's rank is its back-most descendant leaf's. `visiting` guards
   // a parent cycle in malformed data, which would otherwise recurse until
-  // the stack gave out while opening someone's page.
+  // the stack gave out while opening someone's page. Each group's rank is
+  // found once and kept, since every ancestor asks for it again: a drawing
+  // of thousands of nodes in nested groups is ranked in one walk. One
+  // found inside a cycle is not kept, because it depends on where the walk
+  // came in.
   const visiting = new Set<string>();
+  let cycleMet = false;
   const rankOf = (id: string): number => {
-    const direct = rank.get(id);
-    if (direct !== undefined) return direct;
-    if (visiting.has(id)) return Infinity;
+    const known = rank.get(id);
+    if (known !== undefined) return known;
+    if (visiting.has(id)) { cycleMet = true; return Infinity; }
     visiting.add(id);
     let best = Infinity;
-    for (const [childId, child] of nodes) {
-      if (child.parentId !== id) continue;
-      best = Math.min(best, rankOf(childId));
-    }
+    for (const childId of byParent.get(id) ?? []) best = Math.min(best, rankOf(childId));
     visiting.delete(id);
+    if (!cycleMet) rank.set(id, best);
     return best;
   };
 
-  const byParent = new Map<string | undefined, string[]>();
   let fallback = sceneOrder.length;
   const order = new Map<string, number>();
-  for (const [id, node] of nodes) {
+  for (const id of nodes.keys()) {
+    cycleMet = false;
     const r = rankOf(id);
     order.set(id, Number.isFinite(r) ? r : fallback++);
-    const bucket = byParent.get(node.parentId) ?? [];
-    bucket.push(id);
-    byParent.set(node.parentId, bucket);
   }
 
   for (const [parentId, childIds] of byParent) {
