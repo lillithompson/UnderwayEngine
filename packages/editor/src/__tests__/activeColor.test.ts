@@ -4,6 +4,7 @@ import {
   DEFAULT_ACTIVE_COLOR,
   DEFAULT_BORDER_WIDTH_CELLS,
   DEFAULT_RECENT_COLORS,
+  FIXED_COLORS,
   RECENT_COLORS_MAX,
   defaultBorderEffect,
   pushRecentColor,
@@ -143,28 +144,54 @@ describe('the colour picker’s swatch row (recently used)', () => {
   const GREEN = { r: 0, g: 255, b: 0 };
   const BLUE = { r: 0, g: 0, b: 255 };
   const ORANGE = { r: 251, g: 146, b: 60 };
+  const WHITE = { r: 255, g: 255, b: 255 };
+  const BLACK = { r: 0, g: 0, b: 0 };
+
+  test('true white and true black are the first two cells, whatever is picked', () => {
+    expect(FIXED_COLORS).toEqual([WHITE, BLACK]);
+    let recent = resolveRecentColors(undefined);
+    // More picks than the row has cells: both used to fall off the end.
+    for (let i = 1; i <= RECENT_COLORS_MAX + 1; i++) {
+      recent = pushRecentColor(recent, { r: i, g: 0, b: 0 });
+      expect(recent.slice(0, 2)).toEqual([WHITE, BLACK]);
+      expect(recent[2]).toEqual({ r: i, g: 0, b: 0 });
+    }
+    // Picking one of the two moves nothing and drops nothing.
+    expect(pushRecentColor(recent, BLACK)).toEqual(recent);
+    expect(pushRecentColor(recent, WHITE)).toEqual(recent);
+  });
+
+  test('a row stored before the two were fixed gets them at its head', () => {
+    const colors = ['#010000', '#020000', '#030000', '#040000', '#050000', '#060000', '#070000'];
+    expect(resolveRecentColors(colors).map((c) => rgbToHexColor(c)))
+      .toEqual(['#FFFFFF', '#000000', ...colors.slice(0, 5)]);
+    // Stored further along, each moves up rather than showing twice.
+    expect(resolveRecentColors(['#FB923C', '#000000', '#FF0000', '#FFFFFF']).slice(0, 4))
+      .toEqual([WHITE, BLACK, ORANGE, RED]);
+  });
 
   test('newest first, and a re-pick refreshes recency instead of repeating', () => {
     let recent = pushRecentColor([], RED);
     recent = pushRecentColor(recent, GREEN);
     recent = pushRecentColor(recent, BLUE);
-    expect(recent).toEqual([BLUE, GREEN, RED]);
+    expect(recent).toEqual([WHITE, BLACK, BLUE, GREEN, RED]);
     recent = pushRecentColor(recent, RED);
-    expect(recent).toEqual([RED, BLUE, GREEN]);
+    expect(recent).toEqual([WHITE, BLACK, RED, BLUE, GREEN]);
   });
 
   test('the row is seven cells, and the RIGHTMOST is the one dropped', () => {
-    // Beside the eyedropper, which never moves; the newest lands next to it
-    // and everything shuffles right, so the oldest falls off the end.
+    // Beside the eyedropper, white and black, which never move; the newest
+    // lands next to them and the other recents shuffle right, so the oldest
+    // falls off the end.
     expect(RECENT_COLORS_MAX).toBe(7);
     let recent: { r: number; g: number; b: number }[] = [];
-    for (let i = 0; i <= RECENT_COLORS_MAX; i++) {
+    for (let i = 1; i <= RECENT_COLORS_MAX - 1; i++) {
       recent = pushRecentColor(recent, { r: i, g: 0, b: 0 });
     }
     expect(recent).toHaveLength(RECENT_COLORS_MAX);
-    expect(recent[0]).toEqual({ r: RECENT_COLORS_MAX, g: 0, b: 0 });
-    // r:0 was the first pushed and therefore the rightmost; it is gone.
-    expect(recent.some((c) => c.r === 0)).toBe(false);
+    expect(recent[2]).toEqual({ r: RECENT_COLORS_MAX - 1, g: 0, b: 0 });
+    // r:1 was the first pushed and therefore the rightmost; it is gone.
+    expect(recent.some((c) => c.r === 1)).toBe(false);
   });
 
   test('starts as the spectrum: white, black, red, yellow, green, blue, purple', () => {
@@ -180,26 +207,26 @@ describe('the colour picker’s swatch row (recently used)', () => {
   });
 
   test('a short stored list is padded from the spectrum, without doubling', () => {
-    // One real pick keeps its place at the head; the rest of the row fills
+    // A real pick keeps its place, after white and black; the rest of the row fills
     // from the defaults, and the default RED is skipped because the pick
     // already put a red in — the row never shows one colour twice.
     const row = resolveRecentColors(['#FB923C', '#FF0000']);
     expect(row).toHaveLength(RECENT_COLORS_MAX);
-    expect(row.slice(0, 2)).toEqual([ORANGE, RED]);
+    expect(row.slice(2, 4)).toEqual([ORANGE, RED]);
     expect(row.filter((c) => rgbToHexColor(c) === '#FF0000')).toHaveLength(1);
   });
 
   test('round-trips through the persisted hex list, dropping garbage', () => {
     const stored = storedRecentColors([RED, GREEN]);
     expect(stored).toEqual(['#FF0000', '#00FF00']);
-    expect(resolveRecentColors(stored).slice(0, 2)).toEqual([RED, GREEN]);
-    expect(resolveRecentColors(['#FF0000', 'not-a-color', '#0000FF']).slice(0, 2))
+    expect(resolveRecentColors(stored).slice(2, 4)).toEqual([RED, GREEN]);
+    expect(resolveRecentColors(['#FF0000', 'not-a-color', '#0000FF']).slice(2, 4))
       .toEqual([RED, BLUE]);
   });
 
   test('strips extra fields from picker color objects, like toRGB', () => {
     const fancy = { r: 1, g: 2, b: 3, extra: 'x' } as unknown as { r: number; g: number; b: number };
-    expect(pushRecentColor([], fancy)[0]).toEqual({ r: 1, g: 2, b: 3 });
+    expect(pushRecentColor([], fancy)[2]).toEqual({ r: 1, g: 2, b: 3 });
   });
 });
 

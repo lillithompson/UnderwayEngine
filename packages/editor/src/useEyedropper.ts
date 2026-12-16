@@ -34,8 +34,8 @@ export function useEyedropper<TId extends string>({
   sessionRef: { current: EditorSession | null };
   updateSettings: (patch: { recentColors: string[] }) => Promise<unknown>;
 }) {
-  // The colour picker's swatch row: the colours last worked in, newest
-  // first, padded out of the default spectrum. Seeded from settings below
+  // The colour picker's swatch row: white and black, then the colours last
+  // worked in, newest first, padded out of the default spectrum. Seeded from settings below
   // and written by noteRecentColor — which a picker's CLOSE calls, not
   // every pick along the way (see activeColor.ts). The ref keeps that
   // callback stable.

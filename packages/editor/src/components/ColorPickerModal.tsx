@@ -64,7 +64,8 @@ import { RECENT_COLORS_MAX } from '../activeColor';
 const SWATCH_MAX = 40;
 const SWATCH_MIN = 26;
 const SWATCH_GAP = 8;
-/** Cells in the row: the eyedropper, then one per remembered colour. */
+/** Cells in the row: the eyedropper, then white, black and one per
+ *  remembered colour. */
 const SWATCH_CELLS = 1 + RECENT_COLORS_MAX;
 const HUE_GRAB_SCALE = 1.48;
 const SV_GRAB_SCALE = 1.6;
@@ -113,11 +114,12 @@ interface ColorPickerModalProps {
    *  sampling — the picker itself would cover the pixels being sampled. Unset
    *  = no eyedropper button. */
   onEyedropper?: () => void;
-  /** The swatch row, newest first — the picker's whole palette, after the
-   *  eyedropper. A tap adopts one exactly as the wheel would. The host
-   *  keeps it (EditorShell's recentColors, padded out of the default
-   *  spectrum), and rewrites it when this picker CLOSES, so the cells
-   *  never move under the finger choosing from them. */
+  /** The swatch row — white, black, then the recents newest first: the
+   *  picker's whole palette, after the eyedropper (activeColor.ts). A tap
+   *  adopts one exactly as the wheel would. The host keeps it (EditorShell's
+   *  recentColors, padded out of the default spectrum), and rewrites it when
+   *  this picker CLOSES, so the cells never move under the finger choosing
+   *  from them. */
   recentColors?: RGBColor[];
   /** The colour the wheel is showing right now, reported as it changes —
    *  for chrome outside the sheet that mirrors the choice live, which is
@@ -359,7 +361,7 @@ export function ColorPickerModal({
     setAlpha(v);
   }, []);
 
-  // One row, always: the eyedropper and every remembered colour, sized to
+  // One row, always: the eyedropper, white, black and the recents, sized to
   // the wheel's width. It SHRINKS to fit rather than wrapping — a second
   // line is exactly what this row replaced.
   const swatchSize = Math.max(SWATCH_MIN, Math.min(
@@ -426,12 +428,13 @@ export function ColorPickerModal({
             >
               <GLView style={{ width: glSize, height: glSize }} onContextCreate={onContextCreate} />
             </View>
-            {/* ONE row: the eyedropper, then the colours last worked in,
-                newest first. The eyedropper never moves — it leads because
-                it picks a colour the same way a swatch does, just off the
-                canvas instead of off the row — and the cells to its right
-                are the recents, so the most recent sits next to it and the
-                rightmost is the one about to be forgotten. */}
+            {/* ONE row: the eyedropper, white and black, then the colours
+                last worked in, newest first. The eyedropper never moves —
+                it leads because it picks a colour the same way a swatch
+                does, just off the canvas instead of off the row — and nor
+                do white and black (activeColor.ts, FIXED_COLORS). The cells
+                after them are the recents, so the rightmost is the one
+                about to be forgotten. */}
             {hasSwatches ? (
             <View style={[styles.swatchRow, { width: glSize }]}>
               {onEyedropper ? (

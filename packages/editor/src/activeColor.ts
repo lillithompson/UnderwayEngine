@@ -80,11 +80,12 @@ export function toRGB(color: RGBColor): RGBColor {
 }
 
 // ── Recently used colors ────────────────────────────────────────────
-// The colour picker's ONE swatch row, after the eyedropper: the seven
-// colours last worked in, most recent first. It is the whole palette the
-// picker offers — the fixed nine-swatch grid it used to show underneath is
-// gone, because a row that answers "the colours I am using" is worth more
-// of that space than one that answers "the colours this app shipped with".
+// The colour picker's ONE swatch row, after the eyedropper: white and
+// black, which never leave it or move, then the five colours last worked
+// in, most recent first. It is the whole palette the picker offers — the
+// fixed nine-swatch grid it used to show underneath is gone, because a row
+// that answers "the colours I am using" is worth more of that space than
+// one that answers "the colours this app shipped with".
 //
 // A colour counts as USED when the picker closes on it (EditorShell's
 // onConfirm), not while the wheel is being dragged: the row must not
@@ -93,18 +94,26 @@ export function toRGB(color: RGBColor): RGBColor {
 // (AppSettings.recentColors) so the palette a user actually works in
 // follows them across pages.
 
-/** Cap on remembered recent colors — the picker's row beside its
- *  eyedropper. Push an eighth and the rightmost falls off the end. */
+/** The row's cells beside the picker's eyedropper, the two of
+ *  {@link FIXED_COLORS} among them. Push a colour onto a full row and the
+ *  rightmost falls off the end. */
 export const RECENT_COLORS_MAX = 7;
+
+/** The row's first two cells, whatever has been picked: true white and true
+ *  black. The wheel has to be dragged right into a corner to reach either,
+ *  so neither is ever pushed off by the colours used since. */
+export const FIXED_COLORS: readonly RGBColor[] = [
+  { r: 255, g: 255, b: 255 }, // white
+  { r: 0, g: 0, b: 0 },       // black
+];
 
 /** What the row holds before anyone has picked anything, and what a short
  *  stored list is padded back up to: a spectrum to start from, in the order
  *  the row reads. They are exact sRGB primaries so the wheel round-trips to
- *  each one precisely, and tapping one puts that colour at the head like
- *  any other pick. */
+ *  each one precisely, and tapping a hue puts it at the head of the recents
+ *  like any other pick. */
 export const DEFAULT_RECENT_COLORS: readonly RGBColor[] = [
-  { r: 255, g: 255, b: 255 }, // white
-  { r: 0, g: 0, b: 0 },       // black
+  ...FIXED_COLORS,
   { r: 255, g: 0, b: 0 },     // red
   { r: 255, g: 255, b: 0 },   // yellow
   { r: 0, g: 255, b: 0 },     // green
@@ -112,41 +121,45 @@ export const DEFAULT_RECENT_COLORS: readonly RGBColor[] = [
   { r: 148, g: 0, b: 255 },   // purple
 ];
 
-/** Add a closed picker's colour to the front of the row: exact-RGB dupes
- *  collapse into the new head (a re-pick refreshes recency, never repeats a
- *  swatch), and the rightmost falls off past {@link RECENT_COLORS_MAX}. */
-export function pushRecentColor(recent: readonly RGBColor[], color: RGBColor): RGBColor[] {
-  const rgb = toRGB(color);
-  const rest = recent.filter((c) => !sameRGB(c, rgb));
-  return [rgb, ...rest].slice(0, RECENT_COLORS_MAX);
-}
-
 const sameRGB = (a: RGBColor, b: RGBColor) => a.r === b.r && a.g === b.g && a.b === b.b;
 
-/** Parse the persisted recent list ('#RRGGBB', newest first), then pad the
- *  tail from {@link DEFAULT_RECENT_COLORS} so the row is always its full
- *  width. Unparseable entries are dropped rather than poisoning the rest,
- *  same contract as {@link resolveActiveColor}; nothing stored at all (a
- *  fresh install) is simply an empty list padded to the whole spectrum.
- *
- *  Padding SKIPS defaults already remembered, so a user who picked red
- *  keeps one red — at the head, where their pick put it — rather than
- *  meeting it again further down the row. */
-export function resolveRecentColors(stored: readonly string[] | null | undefined): RGBColor[] {
-  const out: RGBColor[] = [];
-  for (const hex of stored ?? []) {
-    const c = parseHexColor(hex);
-    if (c && !out.some((o) => sameRGB(o, c))) out.push(c);
-    if (out.length >= RECENT_COLORS_MAX) break;
+/** The row `colors` (newest first) make: {@link FIXED_COLORS}, then each
+ *  colour once, at its first place, up to {@link RECENT_COLORS_MAX} cells. */
+function swatchRow(colors: readonly RGBColor[]): RGBColor[] {
+  const row = [...FIXED_COLORS];
+  for (const c of colors) {
+    if (row.length >= RECENT_COLORS_MAX) break;
+    if (!row.some((r) => sameRGB(r, c))) row.push(c);
   }
-  for (const d of DEFAULT_RECENT_COLORS) {
-    if (out.length >= RECENT_COLORS_MAX) break;
-    if (!out.some((o) => sameRGB(o, d))) out.push(d);
-  }
-  return out;
+  return row;
 }
 
-/** How the recent list is persisted: '#RRGGBB' per entry, newest first. */
+/** Add a closed picker's colour to the row, next after white and black:
+ *  exact-RGB dupes collapse into the new head (a re-pick refreshes recency,
+ *  never repeats a swatch), and the rightmost falls off past
+ *  {@link RECENT_COLORS_MAX}. White and black are in the row already, so
+ *  picking one moves nothing. */
+export function pushRecentColor(recent: readonly RGBColor[], color: RGBColor): RGBColor[] {
+  return swatchRow([toRGB(color), ...recent]);
+}
+
+/** Parse the persisted row ('#RRGGBB' each), put white and black at its head
+ *  (a row stored before they were fixed has them anywhere, or not at all),
+ *  then pad the tail from {@link DEFAULT_RECENT_COLORS} so the row is
+ *  always its full width. Unparseable entries are dropped rather than
+ *  poisoning the rest, same contract as {@link resolveActiveColor}; nothing
+ *  stored at all (a fresh install) is simply an empty list padded to the
+ *  whole spectrum.
+ *
+ *  Padding SKIPS defaults already remembered, so a user who picked red
+ *  keeps one red — where their pick put it — rather than meeting it again
+ *  further down the row. */
+export function resolveRecentColors(stored: readonly string[] | null | undefined): RGBColor[] {
+  const parsed = (stored ?? []).map(parseHexColor).filter((c): c is RGBColor => c !== null);
+  return swatchRow([...parsed, ...DEFAULT_RECENT_COLORS]);
+}
+
+/** How the row is persisted: '#RRGGBB' per cell, in the row's order. */
 export function storedRecentColors(recent: readonly RGBColor[]): string[] {
   return recent.slice(0, RECENT_COLORS_MAX).map(rgbToHexColor);
 }

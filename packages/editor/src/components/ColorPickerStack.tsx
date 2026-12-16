@@ -55,10 +55,11 @@ export function ColorPickerStack<TId extends string>({
           }}
           onDismiss={() => { setColorPreview(null); p.close(); }}
           onEyedropper={() => armEyedropper(p)}
-          // ONE swatch row for every picker, the same one: the colours last
-          // worked in. The toolbar's picker used to be given none (it had a
-          // fixed palette instead) — but "what I have been using" is the
-          // same question wherever the colour is going.
+          // ONE swatch row for every picker, the same one: white and
+          // black, then the colours last worked in. The toolbar's picker
+          // used to be given none (it had a fixed palette instead) — but
+          // "what I have been using" is the same question wherever the
+          // colour is going.
           recentColors={recentColors}
         />
       ))}
