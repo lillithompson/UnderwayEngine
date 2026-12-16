@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import type { GridViewModel } from '../adapter';
 import { CapsuleButton } from './CapsuleButton';
+import { SideColumn } from './SideColumn';
 import {
   CAPSULE_BG, CAPSULE_EDGE_MARGIN, HEADER_HEIGHT, HEADER_INK, STATE_ACTIVE, WHITE_40, WHITE_60,
 } from '../theme';
@@ -21,12 +22,16 @@ import {
 // view preferences are app-wide and live on its native settings screen, so
 // there is nothing page-local left for a sheet to hold.
 
-export function GridQuickActionPanel({ model }: { model: GridViewModel }) {
+export function GridQuickActionPanel({ model, clearBottom }: {
+  model: GridViewModel;
+  /** What stands at the foot of the canvas, to stay clear of (SideColumn). */
+  clearBottom?: number;
+}) {
   const { onSetGridLevel, onToggleGridSnap } = model;
   const level = model.gridLevel ?? 0;
   const snapOn = model.gridSnap === true;
   return (
-    <View style={styles.stack} pointerEvents="box-none">
+    <SideColumn style={styles.stack} clearBottom={clearBottom}>
       {onToggleGridSnap ? (
         <CapsuleButton
           label={snapOn ? 'Turn grid snap off' : 'Turn grid snap on'}
@@ -50,7 +55,7 @@ export function GridQuickActionPanel({ model }: { model: GridViewModel }) {
           />
         </>
       ) : null}
-    </View>
+    </SideColumn>
   );
 }
 

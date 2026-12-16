@@ -36,6 +36,22 @@ describe('GridQuickActionPanel capsule order', () => {
   });
 });
 
+describe('the side columns', () => {
+  const component = (name: string) => readFileSync(join(__dirname, '..', 'components', name), 'utf8');
+
+  it('are one column, clear of what an app has at the foot', () => {
+    for (const panel of ['GridQuickActionPanel.tsx', 'UndoRedoPanel.tsx']) {
+      expect(component(panel)).toContain('<SideColumn style={styles.stack} clearBottom={clearBottom}>');
+    }
+    const column = component('SideColumn.tsx');
+    // Equal slack over and under centres it; the lower one's floor lifts it
+    // only where half the spare height is less than the foot needs.
+    expect(column).toContain('slack: { flexGrow: 1, flexShrink: 1, flexBasis: 0 }');
+    expect(column).toContain('<View style={[styles.slack, { minHeight: clearBottom }]} pointerEvents="none" />');
+    expect(column.match(/pointerEvents="none"/g)).toHaveLength(2);
+  });
+});
+
 describe('grid snap capsule', () => {
   it('is the shared CapsuleButton, not a bespoke shape', () => {
     // One button component for the whole column: if the snap capsule ever
