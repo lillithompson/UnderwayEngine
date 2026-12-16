@@ -995,12 +995,13 @@ export function toolbarButtonLit(
  *  brush's aim capsule comes up under the picker). null on a bar with the
  *  swatch and no brush — a paint-only bar — where it arms nothing.
  *
- *  null too while the raster PAINT brush is in hand (`active`): that brush
- *  spends the colour already, so the pick is for the next dab, and swapping
- *  the recolour brush in under it took the brush the user was painting with
- *  out of their hand. */
+ *  null too while the tool in hand (`active`) spends the colour itself: the
+ *  raster PAINT brush, the line tools (freehand, line, arc) and the shape
+ *  tool. The pick is for the next dab, stroke or shape, and swapping the
+ *  recolour brush in under it took the tool the user was drawing with out
+ *  of their hand. */
 export function swatchPressTool(tools: readonly string[], active: string | null = null): 'color' | null {
-  if (active === 'paint') return null;
+  if (active === 'paint' || active === 'polygon' || isLineToolId(active)) return null;
   return tools.includes('color') ? 'color' : null;
 }
 

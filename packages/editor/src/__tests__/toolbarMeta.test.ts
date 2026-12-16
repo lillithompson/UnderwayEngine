@@ -672,11 +672,13 @@ describe('the swatch stands for the recolour brush', () => {
     expect(swatchPressTool(['arrange', 'color', 'swatch'])).toBe('color');
     // A paint-only bar: nothing to arm; the tap only opens the picker.
     expect(swatchPressTool(['paint', 'swatch'])).toBeNull();
-    // With the raster Paint brush in hand the reach keeps it: the colour is
-    // for its next dab. Any other tool still gives way to the Color brush.
-    expect(swatchPressTool(GROUPED_BAR, 'paint')).toBeNull();
+    // With a tool in hand that spends the colour itself — the raster Paint
+    // brush, a line tool, the shape tool — the reach keeps it: the colour is
+    // for its next mark. Any other tool still gives way to the Color brush.
+    for (const tool of ['paint', 'draw', 'line', 'arc', 'polygon']) {
+      expect([tool, swatchPressTool(GROUPED_BAR, tool)]).toEqual([tool, null]);
+    }
     expect(swatchPressTool(GROUPED_BAR, 'arrange')).toBe('color');
-    expect(swatchPressTool(GROUPED_BAR, 'draw')).toBe('color');
     expect(swatchPressTool(GROUPED_BAR, 'erase')).toBe('color');
     expect(swatchPressTool(GROUPED_BAR, null)).toBe('color');
     // A hold on the swatch is the picker's, lit or not — never a capsule
