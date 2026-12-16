@@ -29,6 +29,7 @@ import {
 import { findItem, isGroupChainLocked, isItemLocked } from '@/engine/compositionOps';
 import { graphOf } from '@/engine/sceneHitFrame';
 import type { CellBbox } from '@/editor/resizeMath';
+import { sessionHost } from '@/editor/sessionHost';
 
 /** An axis-aligned box in L0 cells, as the host spells one. Declared in
  *  `resizeMath` — with `angleDeg` it is the drawn rectangle {@link drawnBox}
@@ -55,7 +56,9 @@ export { graphOf };
  * and `gestureRoots` then keeps only the outermost of the lot, so nothing
  * is moved twice. A frame is never lifted (it is a Scene Outline
  * selection with builders of its own), and neither is a group with a
- * locked member — that member stays put, so the others move on their own.
+ * locked member — that member stays put, so the others move on their own —
+ * unless the host says it rides its group (sessionHost.ts
+ * `HostNodeRules.ridesGroup`), when it is lifted with the rest of it.
  *
  * Locked and unknown ids drop out, as they always have; `skip` drops any
  * further kind a gesture refuses (figures, for anything that is not a
@@ -67,9 +70,16 @@ export function selectionRoots(
   skip?: (id: string) => boolean,
 ): string[] {
   const graph = graphOf(state);
+  const rides = sessionHost().nodes?.ridesGroup;
   const wanted = new Set<string>();
+  const riding = new Set<string>();
   for (const id of ids) {
-    if (!graph.nodes.has(id) || isItemLocked(state, id)) continue;
+    const node = graph.nodes.get(id);
+    if (!node) continue;
+    if (isItemLocked(state, id)) {
+      if (rides?.(node)) riding.add(id);
+      continue;
+    }
     if (skip?.(id)) continue;
     wanted.add(id);
   }
@@ -80,7 +90,7 @@ export function selectionRoots(
     if (node.kind !== 'group' || node.isFrame) continue;
     if (isGroupChainLocked(state, node.id)) continue;
     const leaves = descendants(graph, node.id).filter((n) => n.kind !== 'group');
-    if (leaves.length > 0 && leaves.every((n) => wanted.has(n.id))) lifted.add(node.id);
+    if (leaves.length > 0 && leaves.every((n) => wanted.has(n.id) || riding.has(n.id))) lifted.add(node.id);
   }
   return gestureRoots(graph, lifted);
 }

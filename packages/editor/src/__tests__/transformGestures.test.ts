@@ -3,6 +3,7 @@ import { getNode, worldMatrix } from '@/engine/sceneGraph';
 import { matApplyPoint, matTranslate } from '@/engine/sceneTransform';
 import type { RGBColor } from '@/engine/types';
 import { makeBlankComposition } from '@/editor/blankComposition';
+import { installSessionHost } from '@/editor/sessionHost';
 import {
   buildGroupSelectedMulti,
   buildPlacePhotoPlaceholder,
@@ -63,6 +64,25 @@ describe('selectionRoots — what a gesture actually moves', () => {
     const { session: s } = grouped(session, [aId, bId]);
     const locked = commitEntry(s, buildToggleLock(s.state, aId)!);
     expect(selectionRoots(locked.state, [aId, bId])).toEqual([bId]);
+  });
+
+  test('a locked member the host says rides its group is lifted with the rest, and never moves alone', () => {
+    const { session, aId, bId, imgId } = scene();
+    const { session: s, groupId } = grouped(session, [aId, bId]);
+    const locked = commitEntry(s, buildToggleLock(s.state, aId)!);
+    installSessionHost({ nodes: { ridesGroup: (node) => node.id === aId } });
+    try {
+      expect(selectionRoots(locked.state, [aId, bId])).toEqual([groupId]);
+      const moved = commitEntry(locked, { entry: dragDelta(locked.state, [aId, bId], 3, -1)! });
+      expect(poseOf(moved.state, aId).at).toEqual([4, 0]);
+      expect(poseOf(moved.state, bId).at).toEqual([8, 4]);
+      // Without the rest of its group it is as locked as any, and so is a
+      // locked member the host says nothing of.
+      expect(selectionRoots(locked.state, [aId])).toEqual([]);
+      expect(selectionRoots(locked.state, [aId, imgId])).toEqual([imgId]);
+      installSessionHost({ nodes: { ridesGroup: (node) => node.id === imgId } });
+      expect(selectionRoots(locked.state, [aId, bId])).toEqual([bId]);
+    } finally { installSessionHost(null); }
   });
 
   test('a skip rule leaves a kind out', () => {

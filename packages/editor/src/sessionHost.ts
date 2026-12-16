@@ -1,4 +1,5 @@
 import type { CompositionState, CompUndoEntry, PaintStrokeDraft, RGBColor } from '@/engine/types';
+import type { SceneNode } from '@/engine/sceneGraph';
 import type { Mat2D } from '@/engine/sceneTransform';
 import type { CellBbox } from './resizeMath';
 import type { SessionEntry } from './editorSession';
@@ -246,6 +247,15 @@ export interface HostNodeRules {
    *  game's given shape). The standard rules — a pattern's tile, a word
    *  sticker — are the session's own. */
   holdsAspect?(state: CompositionState, nodeId: string): boolean;
+  /**
+   * A locked node whose lock protects it from being edited, and does not pin
+   * it to the page: it stands for its group, and rides it. The standard rule
+   * keeps a group with a locked member from moving as one, so that the
+   * member stays put; a group whose only locked members are these moves
+   * whole, theirs with it (transformGestures.selectionRoots). Never moved on
+   * its own account: alone in a selection it is as locked as any.
+   */
+  ridesGroup?(node: SceneNode): boolean;
   /**
    * A node the host grows or shrinks BY BEING DRAGGED, as a factor about
    * its own centre: `1` for no change, which is every node of every other
