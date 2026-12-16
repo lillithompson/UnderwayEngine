@@ -13,7 +13,11 @@ import { floatingSlotAnchor } from '../floatingSlot';
 // for the whole drag), then the row reseats on `seatDeg` — the object's
 // committed angle, or zero for a group's delta.
 
-export function ArrangeRotateSlider({ mode, seatDeg, safeBottom, panelPx, onRotate }: {
+export function ArrangeRotateSlider({ label = 'Rotate', mode, seatDeg, safeBottom, panelPx, onRotate }: {
+  /** What the row says it does while it is held. A host that turns something
+   *  of its own with it has another word for it (DrawBots' posed figure,
+   *  which goes round on its feet: "Turn"). */
+  label?: string;
   /** How the row reads: `absolute` (one object turns TO the angle it shows)
    *  or `delta` (a group turns BY it, and the row goes back to its seat once
    *  the turn has landed). */
@@ -65,7 +69,7 @@ export function ArrangeRotateSlider({ mode, seatDeg, safeBottom, panelPx, onRota
   return (
     <Animated.View style={[styles.wrap, { transform: [{ translateY: lift }] }]} pointerEvents="box-none">
       <FloatingSliderRow
-        label="Rotate"
+        label={label}
         readout="diameter"
         value={slider}
         onChange={(t) => {

@@ -75,4 +75,9 @@ describe('the row itself', () => {
     expect(ROW).toContain('const anchor = floatingSlotAnchor(panelPx, safeBottom);');
     expect(ROW).toContain('FloatingSliderRow');
   });
+
+  it('says Rotate, or the word its host has for the turn', () => {
+    expect(ROW).toContain("export function ArrangeRotateSlider({ label = 'Rotate', ");
+    expect(ROW).toContain('label={label}');
+  });
 });
