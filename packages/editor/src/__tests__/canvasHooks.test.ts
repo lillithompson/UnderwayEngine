@@ -600,6 +600,17 @@ describe('the surface’s wiring of the seam', () => {
     expect(release).toContain('if (!g.active) { settleTap(pt); return; }');
   });
 
+  test('tells the host of a second finger once the press is unwound, and before it reads what the pair is on', () => {
+    const told = SRC.indexOf('sel = propsRef.current.gestures?.beforePair?.() ?? sel;');
+    expect(told).toBeGreaterThan(SRC.indexOf('const beginTwoPointerGesture = () => {'));
+    expect(told).toBeGreaterThan(SRC.indexOf('propsRef.current.onSelect(prev.selectedId);'));
+    // The camera's own case, the crop's and the twist's all come after it.
+    for (const reads of ["mode: 'pinch', startCamera", "mode: 'cropZoom', nodeId", 'const unit = resolveTwistUnit(']) {
+      expect(SRC.indexOf(reads, told)).toBeGreaterThan(told);
+    }
+    expect(SRC.split('beforePair?.(').length).toBe(2);
+  });
+
   test('a settled tap asks the host fresh rather than reading the press’s pick', () => {
     // A tap settles from branches the press router's set never ran through
     // — a marquee below the slop, a tile stamp that never stamped.

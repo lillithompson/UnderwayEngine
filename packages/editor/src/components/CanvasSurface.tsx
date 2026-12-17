@@ -488,6 +488,8 @@ interface CanvasSurfaceProps {
    * ink and not for the empty space in its box, as it does with another
    * drawing behind it: the host's thing is what is seen there. The
    * selected one still keeps the presses on its box, and a group its own.
+   * Two fingers are no tap: the pair that turns the selected drawing finds
+   * it by its box, as on any page.
    * Off when left out: a tap in a wiggly line's box finds the line.
    */
   pickInkOnly?: boolean;
@@ -1971,12 +1973,12 @@ export function CanvasSurface({
     );
   };
 
-  const hitTestAt = (pt: { x: number; y: number }) => {
+  const hitTestAt = (pt: { x: number; y: number }, inkOnly = pickInkOnlyRef.current) => {
     const s = { ...stateRef.current, camera: liveCameraRef.current };
     const cell = screenToWorld(pt.x, pt.y, s.camera, s.viewport);
     // The pixel walk, with a plain group answering for its whole box
     // (groupHit.ts) — the eyedropper below keeps the literal pixel stack.
-    const hit = findSelectableAtCell(s, cell.cellX, cell.cellY, { pixelsOnly: pickInkOnlyRef.current });
+    const hit = findSelectableAtCell(s, cell.cellX, cell.cellY, { pixelsOnly: inkOnly });
     // A frame's boundary rect (its background) is not tap-selectable — frames
     // are chosen from the Scene Outline only. The boundary is back-most, so
     // there's nothing selectable behind it: treat it as an empty-canvas hit.
@@ -4889,6 +4891,9 @@ export function CanvasSurface({
         propsRef.current.onSelect(prev.selectedId);
       }
     }
+    // …and a host that changed the session under that press without
+    // claiming it puts its own change back, over what was just unwound.
+    sel = propsRef.current.gestures?.beforePair?.() ?? sel;
     const [[aId, a], [bId, b]] = [...pointers.entries()];
 
     // No tool active: two fingers only ever work the camera. Checked before
@@ -4940,8 +4945,11 @@ export function CanvasSurface({
     // the first finger's down may have just selected the very object
     // under the pair, and that press-selection must not open the twist.
     const isSelected = (id: string) => selectionContains(sel, id);
-    const hitA = hitTestAt(onPage(a));
-    const hitB = hitTestAt(onPage(b));
+    // By box on every page, `pickInkOnly` or not: that prop leaves a TAP in
+    // a line's empty box to what the host has behind it, and two fingertips
+    // set round a drawing to turn it are seldom both on its ink.
+    const hitA = hitTestAt(onPage(a), false);
+    const hitB = hitTestAt(onPage(b), false);
 
     // A GROUP or a MULTI-SELECTION is one unit on the canvas (a tap on a
     // group selects it whole, filling selectedIds with every member; a

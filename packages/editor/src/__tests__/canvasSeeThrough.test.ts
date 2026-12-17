@@ -70,7 +70,16 @@ describe('CanvasSurface’s pickInkOnly prop', () => {
     expect(props).toMatch(/\*\/\n {2}pickInkOnly\?: boolean;\n/);
     expect(sliceBetween(SRC, '\nexport function CanvasSurface({', '}: CanvasSurfaceProps)')).toContain(' pickInkOnly = false,');
     expect(SRC.split('findSelectableAtCell(s,')).toHaveLength(2);
-    expect(SRC).toContain('findSelectableAtCell(s, cell.cellX, cell.cellY, { pixelsOnly: pickInkOnlyRef.current })');
+    expect(SRC).toContain('const hitTestAt = (pt: { x: number; y: number }, inkOnly = pickInkOnlyRef.current) => {');
+    expect(SRC).toContain('findSelectableAtCell(s, cell.cellX, cell.cellY, { pixelsOnly: inkOnly })');
+  });
+
+  test('is a tap\'s and a grab\'s alone: two fingers find the drawing they turn by its box', () => {
+    const pair = sliceBetween(SRC, 'const beginTwoPointerGesture = () => {', '\n  };\n');
+    expect(pair).toContain('const hitA = hitTestAt(onPage(a), false);');
+    expect(pair).toContain('const hitB = hitTestAt(onPage(b), false);');
+    // Nothing else asks for the box.
+    expect(SRC.match(/hitTestAt\([^;]*, false\)/g)).toHaveLength(2);
   });
 });
 

@@ -271,6 +271,18 @@ export interface GestureHooks {
    * rect that caught nothing as well, so what a marquee lets go of, it can.
    */
   beforeMarquee?: (rect: CellBbox) => void;
+  /**
+   * A second finger has joined a press and made it a two-finger gesture:
+   * told once, after the surface has dropped what the one finger was doing
+   * and put back the selection that press replaced, and before it reads
+   * what the pair is on. For a host that changes the session in
+   * `onPointerDown` and claims nothing (a tiling brings a drawing to the
+   * copy pressed, and lets go of it to have it picked there): it puts back
+   * what it changed, so two fingers find the page as it stood before
+   * either landed, and answers the selection it put back, having rendered
+   * before it returns (`flushSync`). Null when it had nothing to put back.
+   */
+  beforePair?: () => PriorSelection | null;
 }
 
 /**
