@@ -172,6 +172,13 @@ describe('the ghosts', () => {
     expect(offsetGhosts(moved.state, [id], spec({ count: 4 }), cache, -1).done).toBe(false);
   });
 
+  it('get one ring further in a frame whose time is already gone, so they are always finished', () => {
+    const { session, id } = page();
+    const cache = new OffsetRings();
+    const calls = [1, 2, 3].map(() => workOutRings(session.state, [id], spec({ count: 3 }), cache, -1));
+    expect(calls).toEqual([false, false, true]);
+  });
+
   it('say how many fit inside one shape', () => {
     const { session, id } = page();
     expect(offsetGhosts(session.state, [id], spec({ count: 9, side: 'inside' }), new OffsetRings()).fit).toBe(2);

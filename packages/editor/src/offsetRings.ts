@@ -153,17 +153,17 @@ function onceEach(segments: readonly PathSegment[]): PathSegment[] {
 }
 
 /** The rings a request gives one shape, nearest first, and whether that is
- *  all of them: past `until` (a `performance.now()`) no more are worked
- *  out. Two empty places in a row are the middle of the shape; one alone
+ *  all of them: one not made yet is worked out only if `mayWork` says so,
+ *  asked before each. Two empty places in a row are the middle of the shape; one alone
  *  is a ring the geometry could not close, and is passed over. */
 function ringsOf(
-  cache: OffsetRings, shape: ShapeRings, spec: OffsetCopies, until?: number,
+  cache: OffsetRings, shape: ShapeRings, spec: OffsetCopies, mayWork?: () => boolean,
 ): { rings: PathSegment[][]; done: boolean } {
   const rings: PathSegment[][] = [];
   let empty = 0;
   for (let i = 1; i <= ringCount(spec); i++) {
     const d = ringDistance(spec, i);
-    if (until !== undefined && !cache.has(shape, spec.side, d) && performance.now() >= until) {
+    if (mayWork && !cache.has(shape, spec.side, d) && !mayWork()) {
       return { rings, done: false };
     }
     const ring = cache.ring(shape, spec.side, d);
@@ -232,14 +232,22 @@ export function buildOffsetCopies(
   return entry.length > 0 ? { entry } : null;
 }
 
-/** Work out a request's rings until `until`, for a later call to find made.
- *  True once they all are. */
+/** Work out a request's rings until `until` (a `performance.now()`), for a
+ *  later call to find made, and one at least: a frame whose time went on
+ *  reading the shapes would otherwise get no further, nor the next. True
+ *  once there are none left to make. */
 export function workOutRings(
   state: CompositionState, ids: readonly string[], spec: OffsetCopies, cache: OffsetRings, until: number,
 ): boolean {
+  let began = false;
+  const mayWork = () => {
+    if (began) return performance.now() < until;
+    began = true;
+    return true;
+  };
   return ids.every((id) => {
     const shape = cache.shape(state, id);
-    return !shape || ringsOf(cache, shape, spec, until).done;
+    return !shape || ringsOf(cache, shape, spec, mayWork).done;
   });
 }
 
@@ -263,12 +271,13 @@ export function offsetGhosts(
   state: CompositionState, ids: readonly string[], spec: OffsetCopies, cache: OffsetRings, until?: number,
 ): OffsetPreview {
   cache.trim(ids, spec);
+  const mayWork = until === undefined ? undefined : () => performance.now() < until;
   const out: OffsetPreview = { ghosts: [], done: true };
   for (const id of ids) {
     const shape = cache.shape(state, id);
     const ref = findItem(state, id);
     if (!shape || ref?.kind !== 'svg') continue;
-    const { rings, done } = ringsOf(cache, shape, spec, until);
+    const { rings, done } = ringsOf(cache, shape, spec, mayWork);
     out.done = out.done && done;
     if (done && ids.length === 1) out.fit = rings.length;
     const count = done ? rings.length : ringCount(spec);

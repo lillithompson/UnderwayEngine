@@ -25,6 +25,22 @@ const DRAFT: OffsetCopies = {
 
 type Shown = (() => SessionEntry | null) | null;
 
+// The rings are worked out against a clock (RINGS_FRAME_MS), so it stands
+// still here: how busy the machine is decides nothing.
+let tick = 0;
+let clock = 0;
+let frames: (() => void)[] = [];
+beforeEach(() => {
+  tick = 0;
+  clock = 0;
+  frames = [];
+  jest.spyOn(performance, 'now').mockImplementation(() => (clock += tick));
+  Object.assign(globalThis, {
+    requestAnimationFrame: (step: () => void) => frames.push(step), cancelAnimationFrame: () => undefined,
+  });
+});
+afterEach(() => { jest.restoreAllMocks(); });
+
 /** The page open over one selected rectangle, as a shell holds it. */
 function open(showEntry?: (entry: Shown) => void) {
   const blank = createEditorSession(makeBlankComposition('c1'));
@@ -66,6 +82,24 @@ describe('the draft of the Offset page', () => {
     page.result().onOffsetCopiesPreview(null);
     page.flush();
     expect(shown[shown.length - 1]).toBeNull();
+  });
+
+  it('waits for rings there was no time for, a little each frame, and is shown once they are all there', () => {
+    const shown: Shown[] = [];
+    const { page, session } = open((entry) => shown.push(entry));
+    const before = shown.length;
+    tick = 10;   // every look at the clock finds the frame's time spent
+    page.result().onOffsetCopiesPreview(DRAFT);
+    page.flush();
+    expect(shown.slice(before)).toEqual([]);
+    expect(frames).toHaveLength(1);
+    for (let n = 0; n < 50 && frames.length > 0; n++) {
+      for (const step of frames.splice(0)) step();
+      page.flush();
+    }
+    expect(frames).toEqual([]);
+    expect(shown).toHaveLength(before + 1);
+    expect(commitEntry(session, shown[before]!()!).state.svgObjects).toHaveLength(3);
   });
 
   it('stands down as Create lays the rings', () => {
