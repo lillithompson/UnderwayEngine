@@ -305,7 +305,7 @@ export type SubmenuKey =
   // Scatter), its rotation and its scale.
   | 'lineStyle'
   | 'image'
-  | 'text' | 'font' | 'spacing' | 'align' | 'stroke' | 'svgFill' | 'endpoints' | 'transform' | 'layout'
+  | 'text' | 'font' | 'spacing' | 'align' | 'stroke' | 'svgFill' | 'endpoints' | 'transform' | 'offset' | 'layout'
   // A closed shape's PATTERN fill: the square tile it repeats inside its
   // outline. Three sections under one tab — Tile (the Resolution and Size
   // sliders over the Edit that opens the tile on the canvas, where it is
@@ -474,7 +474,7 @@ function bareArea(rows: readonly number[], gap = ROW_GAP): number {
  * cannot be measured one way and drawn the other.
  */
 export function pageIsWelled(key: SubmenuKey): boolean {
-  return key !== 'transform' && key !== 'effects' && key !== 'lineStyle';
+  return key !== 'transform' && key !== 'offset' && key !== 'effects' && key !== 'lineStyle';
 }
 
 /** A GROUP of rows (effectBar's RowGroup): a shaded rounded box around rows
@@ -603,7 +603,10 @@ export function submenuHeight(key: SubmenuKey, ctx: SubmenuHeightContext = {}): 
     case 'endpoints':
       // A marker row per end. (The Caps row went — see EndpointsBar.)
       return contentArea([ROW_SEGMENTED, ROW_SEGMENTED]);
-    case 'transform': {
+    case 'transform':
+    // The Offset page is the same box and button: its three faces are two
+    // rows each too.
+    case 'offset': {
       // The Copies page: Create's six settings, a slider row each, in ONE
       // tabbed box — the count beside the turn, the offsets, the scales,
       // whichever tab is lit — and the button that fires it, standing

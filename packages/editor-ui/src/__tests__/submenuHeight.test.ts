@@ -160,7 +160,7 @@ describe('submenuHeight (a page’s content area)', () => {
     // sticker's Card page, one chip, is the shortest real page).
     const ALL: SubmenuKey[] = [
       'tint', 'crop', 'effects', 'shadow', 'glowOuter', 'glowInner', 'border', 'opacity',
-      'font', 'spacing', 'align', 'stroke', 'svgFill', 'endpoints', 'transform', 'layout', 'shape',
+      'font', 'spacing', 'align', 'stroke', 'svgFill', 'endpoints', 'transform', 'offset', 'layout', 'shape',
       'background', 'card',
       'patternTiles', 'patternTools', 'patternSymmetry',
     ];

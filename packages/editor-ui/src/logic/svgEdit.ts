@@ -38,8 +38,11 @@ import type { SVGSubtypeKind } from '../adapter';
  *    offset, a scale and a rotation offset, each copy laid the offsets past
  *    the one before. Every subtype has it; a line repeats as readily as a
  *    shape. (The key predates the page's rename; the object's own rotation
- *    is the two-finger twist and the selection tool's Rotate slider.) */
-export type SVGEditAction = 'stroke' | 'shape' | 'fill' | 'pattern' | 'endpoints' | 'effects' | 'opacity' | 'transform';
+ *    is the two-finger twist and the selection tool's Rotate slider.)
+ *  - `offset` opens the Offset page — rings a fixed distance off the path's
+ *    edge, outside or inside. Offered where the host lays them
+ *    (`opts.offset`). */
+export type SVGEditAction = 'stroke' | 'shape' | 'fill' | 'pattern' | 'endpoints' | 'effects' | 'opacity' | 'transform' | 'offset';
 
 export interface SVGEditOption {
   action: SVGEditAction;
@@ -211,6 +214,9 @@ export function svgEditOptions(
      *  the geometry offered, so a withheld action never comes back through
      *  either of them. Omitted → nothing withheld. */
     hidden?: readonly SVGEditAction[];
+    /** Whether the host lays offset rings (`onOffsetCopies`), which is what
+     *  puts the Offset tab on the row, beside Copies. */
+    offset?: boolean;
   },
 ): readonly SVGEditOption[] {
   const options: SVGEditOption[] = [
@@ -225,6 +231,7 @@ export function svgEditOptions(
   options.push({ action: 'effects', label: 'Effects', icon: 'box-shadow' });
   if (svgHasOpacity(subtype)) options.push({ action: 'opacity', label: 'Opacity', icon: 'opacity' });
   options.push({ action: 'transform', label: 'Copies', icon: 'content-copy' });
+  if (opts?.offset) options.push({ action: 'offset', label: 'Offset', icon: 'vector-circle-variant' });
   const hidden = opts?.hidden;
   return hidden && hidden.length > 0 ? options.filter((o) => !hidden.includes(o.action)) : options;
 }

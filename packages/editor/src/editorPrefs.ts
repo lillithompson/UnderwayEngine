@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { createAppPrefStore, type AppPrefStore } from '@/engine/appPrefStore';
 import storage from '@/engine/storage';
+import { parseStickyOffset, type StickyOffset } from '@/editor-ui/logic/offset';
 import { parseStickyCopies, type StickyCopies } from '@/editor-ui/logic/transform';
 import {
   PAINT_RECENT_BLENDS_DEFAULT, parseRecentBlends, type PaintRecentBlends,
@@ -98,4 +99,9 @@ export const recentBlendsPref = createEditorPref<PaintRecentBlends>(
  *  which opens at 0 every time. */
 export const copiesStickyPref = createEditorPref<StickyCopies>(
   'app_copies_sticky', {}, parseStickyCopies,
+);
+
+/** What the Offset page remembers, on the same rule (StickyOffset). */
+export const offsetStickyPref = createEditorPref<StickyOffset>(
+  'app_offset_sticky', {}, parseStickyOffset,
 );

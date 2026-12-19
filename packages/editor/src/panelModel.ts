@@ -16,6 +16,7 @@ import type {
   LineStyleModel, ObjectPropertiesModel, OpacityModel, ShadowModel, SVGSubtypeKind, TextFontOption,
   TextStyleModel, TintModel,
 } from '@/editor-ui/adapter';
+import type { StickyOffset } from '@/editor-ui/logic/offset';
 import { type SVGEditAction, svgHasFill, svgStrokeRemovable } from '@/editor-ui/logic/svgEdit';
 import {
   type PatternEditAction, type PatternGridAction, type PatternPanelTool, type PatternTileRow,
@@ -27,6 +28,7 @@ import {
   isHostItemLocked, isMultiSelectionLocked, shapeFillOf,
 } from './editorSession';
 import { imageFramingTarget } from './canvasTap';
+import { canOffset, type OffsetCopies } from './offsetRings';
 import { PATTERN_TILE_FAMILIES } from './patternTileFamilies';
 import { textStyleToModel } from './textStyleModel';
 import {
@@ -527,6 +529,8 @@ export interface PanelPages {
   svgPatternOpen: boolean;
   endpointsOpen: boolean;
   transformOpen: boolean;
+  /** Absent in a shell with no Offset page. */
+  offsetOpen?: boolean;
   textStyleOpen: boolean;
   opacityOpen: boolean;
   patternBarOpen: PatternEditAction | null;
@@ -603,6 +607,12 @@ export interface PanelHandlers {
   onTransformCopies(spec: TransformCopies): void;
   onTransformCopiesPreview(spec: TransformCopies | null): void;
   onCopiesSticky(patch: Partial<TransformCopies>): void;
+  /** The Offset page's handlers. A host that lays no rings passes none of
+   *  them, and no vector on its pages has the tab. */
+  onOffsetOpenChange?(open: boolean): void;
+  onOffsetCopies?(spec: OffsetCopies): void;
+  onOffsetCopiesPreview?(spec: OffsetCopies | null): void;
+  onOffsetSticky?(patch: Partial<OffsetCopies>): void;
   onPatternBarOpenChange(bar: PatternEditAction | null): void;
   onPatternSymmetry(key: string): void;
   onPatternPickTile(id: string): void;
@@ -658,6 +668,10 @@ export interface PanelModelInput {
   fonts: TextFontOption[];
   /** The Copies page's remembered draft. */
   copiesSticky: Partial<TransformCopies>;
+  /** The Offset page's, and how many of its rings the shape has room for
+   *  (OffsetPreview.fit). */
+  offsetSticky?: StickyOffset;
+  offsetFit?: number;
   /** The HOST's pages for this selection, and the common-row buttons it
    *  withholds — the one seam (§4.1). */
   hostPages?: HostPagesModel;
@@ -683,7 +697,7 @@ export interface PanelModelInput {
 export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
   const {
     session, facts: f, visible, safeTop, hiddenShapePages, fillColorNote, shapePatternFills, fonts,
-    copiesSticky, hostPages, hiddenCommonActions, hostCommonActions, currentColor, svgFillSelectedStop,
+    copiesSticky, offsetSticky, offsetFit, hostPages, hiddenCommonActions, hostCommonActions, currentColor, svgFillSelectedStop,
     defaultFrameBackground,
   } = input;
   const {
@@ -691,7 +705,7 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
   } = input.pattern;
   const {
     editOpen, effectsOpen, borderOpen, cropOpen, strokeOpen, svgFillOpen, svgPatternOpen,
-    endpointsOpen, transformOpen, textStyleOpen, opacityOpen, patternBarOpen,
+    endpointsOpen, transformOpen, offsetOpen, textStyleOpen, opacityOpen, patternBarOpen,
   } = input.pages;
   const {
     onEditOpenChange, onCornerRadius, onEffectsOpenChange, onAddShadow, onShadow,
@@ -705,7 +719,8 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
     onSvgPatternStroke, onPickSvgPatternStrokeColor, onSvgPatternSymmetry,
     onSvgPatternToggleTileSet, onAddSvgPattern, onEditSvgPattern, onRemoveSvgPattern,
     onEndpointsOpenChange, onEndpoints, onTransformOpenChange, onTransformCopies,
-    onTransformCopiesPreview, onCopiesSticky, onPatternBarOpenChange, onPatternSymmetry,
+    onTransformCopiesPreview, onCopiesSticky, onOffsetOpenChange, onOffsetCopies,
+    onOffsetCopiesPreview, onOffsetSticky, onPatternBarOpenChange, onPatternSymmetry,
     onPatternPickTile, onPatternSetTileTransform, onPatternArmTool, onPatternMakeColorable,
     onPatternGridAction, onPatternToggleBorder, onPatternToggleTileSet, onTogglePatternRepeat,
     onOpacityOpenChange, onObjectOpacity, onPickFadeColor, onTextStyleOpenChange, onTextStyle,
@@ -995,6 +1010,13 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
     onTransformCopiesPreview,
     copiesSticky,
     onCopiesSticky,
+    // The Offset page, for vectors every one of which has an outline to
+    // stand off (a repeating tiling has none).
+    ...(svgEditable && onOffsetCopies && session
+      && targetRefs.every((ref) => canOffset(session.state, ref.item.id)) ? {
+        offsetOpen: !!offsetOpen, onOffsetOpenChange, onOffsetCopies, onOffsetCopiesPreview, offsetSticky, onOffsetSticky,
+        offsetFit,
+      } : null),
     // …nor a picker behind its circle.
     onPickSvgFillColor: fillColorNote ? undefined : onPickSvgFillColor,
     onShadowColor,

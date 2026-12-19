@@ -430,6 +430,32 @@ the tool's from the moment it lands.
   back), and the rest of the press does nothing. A no leaves the press to
   its tool. A canvas whose host leaves the member out arms no timer.
 
+The fourth is the **Offset page**: rings a fixed distance apart off a
+shape's edge, as Illustrator's Offset Path lays them, and a closed shape
+round an open line (DrawBots report db7f56dd). It is the Copies page's
+twin: three sections (Copies, Offset, Color), a live preview, and Create,
+one undo step.
+
+· **The geometry** is the engine's (`pathOffset.ts` in `packages/engine`,
+  over `outlineUnion.ts`'s winding walk): `offsetSource` reads a shape once
+  and `offsetOutline` gives its outline at a distance and a side, as closed
+  loops, or null where nothing is left inside. A sharp corner stays a
+  point, up to `OFFSET_MITER_LIMIT`; a slight bend, a flattened curve's or a
+  pencil line's, is rounded, so its rings are smooth.
+· **The rings on a page** are `offsetRings.ts`: `buildOffsetCopies` is the
+  entry (the rings outside behind the shape, those inside in front of it),
+  `offsetGhosts` the preview, and `OffsetRings` keeps each ring worked out
+  while the page is open. `canOffset` says which objects have the page.
+· **The shell's half** is the hook `useOffsetBar`. A shell holds the open
+  flag and the draft, so its one list of pages closes them, and hands the
+  page's inputs to `buildPanelModel`. All of them are optional: a shell
+  that passes none has no Offset tab. DrawBots is the one that does.
+· **What it costs**: at most 6 ms of rings a frame while some are missing,
+  and a render of the shell at most every 120 ms for them.
+· **A host that draws the page itself** (`pageHidden`) hides the ghosts with
+  it, so it passes the hook `showEntry` and is handed the press's own
+  entry to show, as `GestureHooks.previewBrush` is (Tessie's stage).
+
 `EditorShell.tsx` itself is still each app's, and is most of what is left of
 the consolidation: §4.2 item 6 says what remains of it and §4.3 how it is
 being sliced.

@@ -22,6 +22,7 @@ export * from './logic/multiOptions';
 export * from './logic/tint';
 export * from './logic/secondTap';
 export * from './logic/lineStyle';
+export * from './logic/offset';
 
 // Components (React Native).
 export { SceneOutlinePanel } from './components/SceneOutlinePanel';

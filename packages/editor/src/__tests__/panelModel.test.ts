@@ -328,6 +328,20 @@ describe('buildPanelFacts', () => {
     expect(factsOf(s).multiOpacityEditable).toBe(false);
   });
 
+  test('the Offset page is for vectors with an outline, where the shell lays rings', () => {
+    const { session, shapeId, lineId, textId } = populated();
+    const rings = { ...handlers(), onOffsetCopies: () => {}, onOffsetOpenChange: () => {} };
+    const pages = { ...PAGES, offsetOpen: true };
+    const offered = (s: EditorSession) => modelOf(s, { handlers: rings, pages });
+    expect(offered(select(session, shapeId))).toMatchObject({ offsetOpen: true, onOffsetCopies: rings.onOffsetCopies });
+    expect(offered(selectMany(session, [shapeId, lineId])).onOffsetCopies).toBeDefined();
+    expect(offered(select(session, textId)).onOffsetCopies).toBeUndefined();
+    const locked = commitEntry(session, buildToggleLock(session.state, shapeId)!);
+    expect(offered(select(locked, shapeId)).onOffsetCopies).toBeUndefined();
+    // A shell with no Offset page has no such tab.
+    expect(modelOf(select(session, shapeId)).onOffsetCopies).toBeUndefined();
+  });
+
   test('an image reframes by double tap only while nothing is gone and no brush is armed', () => {
     const { session, imageId } = populated();
     const s = select(session, imageId);

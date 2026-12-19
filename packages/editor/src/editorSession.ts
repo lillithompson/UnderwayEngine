@@ -4095,14 +4095,29 @@ function duplicateOpsAboveOriginals(
  * would split the group), so "above the original" is above the group.
  */
 function duplicateInsertIndex(state: CompositionState, ids: Iterable<string>): number {
-  let top = -1;
+  return sceneRunOf(state, ids).last + 1;
+}
+
+/** The first and last sceneOrder slots `ids` stand in, a grouped one
+ *  counting as its root group's whole run ({@link duplicateInsertIndex}).
+ *  Both -1 when none of them is on the page. */
+export function sceneRunOf(
+  state: CompositionState, ids: Iterable<string>,
+): { first: number; last: number } {
+  let first = -1;
+  let last = -1;
   for (const id of ids) {
     const groupId = findItem(state, id)?.item.groupId;
     const chain = groupId ? groupAncestorChain(state.groups, groupId) : [];
     const run = chain.length > 0 ? allDescendantMemberIds(state, chain[chain.length - 1].id) : [id];
-    for (const member of run) top = Math.max(top, state.sceneOrder.indexOf(member));
+    for (const member of run) {
+      const slot = state.sceneOrder.indexOf(member);
+      if (slot < 0) continue;
+      first = first < 0 ? slot : Math.min(first, slot);
+      last = Math.max(last, slot);
+    }
   }
-  return top + 1;
+  return { first, last };
 }
 
 /**
@@ -4980,6 +4995,10 @@ export function buildRotateNodeFree(
   return entry ? { entry } : null;
 }
 
+/** Where a run of copies' INK goes: the part of a run's request the Copies
+ *  page and the Offset page (offsetRings.ts) ask alike. */
+export type CopyRunInk = Pick<TransformCopies, 'finalFade' | 'finalOpacity' | 'fadeColor'>;
+
 /** The Transform bar's Create copies request (editor-ui TransformCopiesSpec). */
 export interface TransformCopies {
   count: number;
@@ -5099,8 +5118,8 @@ function inkAt(from: number, final: number | undefined, i: number, count: number
  * its style (alpha), every other kind on the record, and a paint island has
  * no colour of its own to fade and takes the opacity alone.
  */
-function steppedCopyInk(
-  copy: CompItemRef['item'], kind: CompItemKind, i: number, count: number, spec: TransformCopies,
+export function steppedCopyInk(
+  copy: CompItemRef['item'], kind: CompItemKind, i: number, count: number, spec: CopyRunInk,
 ): CompItemRef['item'] {
   if (spec.finalFade === undefined && spec.finalOpacity === undefined) return copy;
   const target = spec.fadeColor ?? FADE_DEFAULT_COLOR;

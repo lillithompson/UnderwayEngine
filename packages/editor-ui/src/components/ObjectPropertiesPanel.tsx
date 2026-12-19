@@ -42,6 +42,8 @@ import { useFollowDraft } from './useFollowDraft';
 import { EndpointsBar } from './EndpointsBar';
 import { TransformBar, type CopiesSection } from './TransformBar';
 import { rememberedCopies, type StickyCopies } from '../logic/transform';
+import { OffsetBar, type OffsetSection } from './OffsetBar';
+import { rememberedOffset, type StickyOffset } from '../logic/offset';
 import { LayoutBar } from './LayoutBar';
 import {
   PatternShapesBar, PatternSymmetryBar, PatternSymmetryGrid, PatternTileBar,
@@ -345,6 +347,7 @@ function svgActionSubmenu(action: string): SubmenuKey {
     : action === 'endpoints' ? 'endpoints'
     : action === 'opacity' ? 'opacity'
     : action === 'transform' ? 'transform'
+    : action === 'offset' ? 'offset'
     : 'stroke';
 }
 
@@ -455,6 +458,9 @@ export function ObjectPropertiesPanel({
   // and a copy of a rectangle is the same request as a copy of a line.
   // (StickyCopies: only keys actually moved, never the count.)
   const [copiesSticky, setCopiesSticky] = useState<StickyCopies>({});
+  // The Offset page's face and memory, held here as the Copies page's are.
+  const [offsetSection, setOffsetSection] = useState<OffsetSection>('copies');
+  const [offsetSticky, setOffsetSticky] = useState<StickyOffset>({});
   const [localSheetWanted, setLocalSheetWanted] = useState(false);
   const sheetWanted = model.editOpen ?? localSheetWanted;
   const onEditOpenChange = model.onEditOpenChange;
@@ -544,7 +550,7 @@ export function ObjectPropertiesPanel({
   // subtype is part of it so switching between two vector objects with
   // different menus (a line → a rectangle) re-lands the sheet.
   const typeSig = model.visible
-    ? `${multi ? 'm' : ''}${showLayout ? 'L' : ''}${showGroup ? 'G' : ''}${showUngroup ? 'g' : ''}${showCopies ? 'c' : ''}${showMerge ? 'M' : ''}${model.showImageEdit ? 'i' : ''}${model.showFrameOptions ? 'f' : ''}${model.showTextStyle ? 's' : ''}${model.showInvert ? 'v' : ''}${model.showPaintOptions ? 'p' : ''}${model.showPatternOptions ? 'P' : ''}${model.showStrokeOptions ? 'S' : ''}${model.hostPages ? `h${model.hostPages.id}:${hostPages.map((p) => p.key).join(',')}` : ''}${model.showSvgOptions ? `g${model.svgSubtype ?? 'stroke'}${model.onSvgEdit ? 'E' : ''}${[...svgHidden].join(',')}` : ''}`
+    ? `${multi ? 'm' : ''}${showLayout ? 'L' : ''}${showGroup ? 'G' : ''}${showUngroup ? 'g' : ''}${showCopies ? 'c' : ''}${showMerge ? 'M' : ''}${model.showImageEdit ? 'i' : ''}${model.showFrameOptions ? 'f' : ''}${model.showTextStyle ? 's' : ''}${model.showInvert ? 'v' : ''}${model.showPaintOptions ? 'p' : ''}${model.showPatternOptions ? 'P' : ''}${model.showStrokeOptions ? 'S' : ''}${model.hostPages ? `h${model.hostPages.id}:${hostPages.map((p) => p.key).join(',')}` : ''}${model.showSvgOptions ? `g${model.svgSubtype ?? 'stroke'}${model.onSvgEdit ? 'E' : ''}${model.onOffsetCopies ? 'O' : ''}${[...svgHidden].join(',')}` : ''}`
     : '';
   const prevTypeSig = useRef('');
   useEffect(() => {
@@ -654,6 +660,8 @@ export function ObjectPropertiesPanel({
     && svgHasOpacity(model.svgSubtype ?? 'stroke');
   // Every vector subtype repeats (svgEditOptions' Copies).
   const svgTransformable = !!model.showSvgOptions && !svgHidden.has('transform');
+  // …and every one can be offset, where the host lays the rings.
+  const svgOffsetable = !!model.showSvgOptions && !!model.onOffsetCopies && !svgHidden.has('offset');
   // A polygonal shape rounds its corners on the Shape page.
   const svgShapeable = !!model.showSvgOptions && !svgHidden.has('shape')
     && svgHasShape(model.svgSubtype ?? 'stroke');
@@ -788,10 +796,12 @@ export function ObjectPropertiesPanel({
           ...(patternEffect && patternWorn ? (['svgPattern'] as const) : []),
           ...(svgEndable ? (['endpoints'] as const) : []),
           // …then the tail every kind shares — Effects (and the tabs its
-          // buttons have made), Opacity, Copies.
+          // buttons have made), Opacity, Copies — and the vectors' own
+          // Offset beside Copies.
           ...effectPages,
           ...(svgOpacityable ? (['opacity'] as const) : []),
           ...(svgTransformable ? (['transform'] as const) : []),
+          ...(svgOffsetable ? (['offset'] as const) : []),
         // …less every page the host withheld, whichever line above offered
         // it — and, when Effects is withheld, the tabs its buttons made
         // too, each being a door onto that page.
@@ -836,6 +846,7 @@ export function ObjectPropertiesPanel({
     : model.svgPatternOpen ? 'svgPattern'
     : model.endpointsOpen ? 'endpoints'
     : model.transformOpen ? 'transform'
+    : model.offsetOpen ? 'offset'
     : localSub ? localSub
     : model.patternBarOpen ? patternActionSubmenu(model.patternBarOpen)
     : model.textStyleOpen ? textPage
@@ -917,6 +928,7 @@ export function ObjectPropertiesPanel({
     else if (key === 'svgPattern') model.onSvgPatternOpenChange?.(true);
     else if (key === 'endpoints') model.onEndpointsOpenChange?.(true);
     else if (key === 'transform') model.onTransformOpenChange?.(true);
+    else if (key === 'offset') model.onOffsetOpenChange?.(true);
     else if (key === 'layout') model.onLayoutOpenChange?.(true);
     else if (patternActionOfSubmenu(key)) model.onPatternBarOpenChange?.(patternActionOfSubmenu(key));
     else if (key === 'text' || key === 'font' || key === 'spacing' || key === 'align') {
@@ -936,6 +948,7 @@ export function ObjectPropertiesPanel({
     model.onSvgPatternOpenChange?.(false);
     model.onEndpointsOpenChange?.(false);
     model.onTransformOpenChange?.(false);
+    model.onOffsetOpenChange?.(false);
     model.onLayoutOpenChange?.(false);
     model.onTextStyleOpenChange?.(false);
     model.onPatternBarOpenChange?.(null);
@@ -1803,6 +1816,27 @@ export function ObjectPropertiesPanel({
         onOpenFadePicker={model.onPickFadeColor ? () => model.onPickFadeColor?.() : undefined}
       />
     );
+  } else if (displaySub === 'offset') {
+    activeBarEl = (
+      <OffsetBar
+        onCreate={(spec) => model.onOffsetCopies?.(spec)}
+        onPreview={(spec) => model.onOffsetCopiesPreview?.(spec)}
+        section={offsetSection}
+        onSection={setOffsetSection}
+        sticky={model.onOffsetSticky ? (model.offsetSticky ?? {}) : offsetSticky}
+        onSticky={(patch) => (model.onOffsetSticky
+          ? model.onOffsetSticky(patch)
+          : setOffsetSticky((s) => rememberedOffset(s, patch)))}
+        encloses={model.svgEncloses ?? svgHasFill(model.svgSubtype ?? 'stroke')}
+        fit={model.offsetFit}
+        // The Color face reads the object's ink and fade target as the
+        // Copies page's does, above.
+        ink={model.objectOpacity}
+        fadeColor={model.onPickFadeColor ? fadeTarget : undefined}
+        fadeInk={fadeInk}
+        onOpenFadePicker={model.onPickFadeColor ? () => model.onPickFadeColor?.() : undefined}
+      />
+    );
   } else if (displaySub === 'endpoints') {
     activeBarEl = (
       <EndpointsBar
@@ -2268,6 +2302,7 @@ export function ObjectPropertiesPanel({
       // …less the actions the host withheld — the same set the page list
       // above reads, so the row and the pages cannot disagree.
       hidden: model.svgHiddenActions,
+      offset: svgOffsetable,
     })
       // …less the Pattern tab until the shape actually wears cloth. A
       // pattern is ADDED on the Effects page, like the three effects, so

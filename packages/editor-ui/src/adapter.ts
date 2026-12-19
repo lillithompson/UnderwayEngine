@@ -537,6 +537,20 @@ export type AlignEdge = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom
 export type EndMarkerKind = 'none' | 'circle' | 'arrow';
 export type EndCapKind = 'round' | 'square';
 
+/** The Offset page's request: rings standing off the object's edge. */
+export interface OffsetCopiesSpec {
+  count: number;
+  /** Which side of a closed shape's edge. An open path has the outside only. */
+  side: 'outside' | 'inside';
+  /** How far the first ring stands from the edge, in world cells, and each
+   *  one from the one before. */
+  distance: number;
+  /** Where the run's ink ends, at the last ring:
+   *  {@link TransformCopiesSpec.finalFade} and its opacity, as there. */
+  finalFade: number;
+  finalOpacity: number;
+}
+
 /** The Create copies request (the Copies page). */
 export interface TransformCopiesSpec {
   count: number;
@@ -1150,6 +1164,20 @@ export interface ObjectPropertiesModel {
    *  the count is dropped there). Passing this hands the memory to the
    *  host; {@link copiesSticky} is then what the page opens on. */
   onCopiesSticky?(patch: Partial<TransformCopiesSpec>): void;
+  /** The Offset page: rings a fixed distance off a shape's edge, the Copies
+   *  page's arrangement throughout — the open flag, the press (one undo
+   *  step), the live draft (null as the page goes), and what the host
+   *  remembers of it. A host that passes no `onOffsetCopies` has no such
+   *  tab. */
+  offsetOpen?: boolean;
+  onOffsetOpenChange?(open: boolean): void;
+  onOffsetCopies?(spec: OffsetCopiesSpec): void;
+  onOffsetCopiesPreview?(spec: OffsetCopiesSpec | null): void;
+  offsetSticky?: Partial<Omit<OffsetCopiesSpec, 'count'>>;
+  onOffsetSticky?(patch: Partial<OffsetCopiesSpec>): void;
+  /** How many of the draft's rings there is room for. Unset, the page says
+   *  nothing of it. */
+  offsetFit?: number;
   /** Selection is a Figma-style frame: the panel's second row shows the frame
    *  options (background / shadow / border / ungroup), with Shadow / Border
    *  reusing the image effect bars (frame submenu carousel = shadow, border).

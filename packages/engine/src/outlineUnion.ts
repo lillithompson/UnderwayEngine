@@ -11,7 +11,9 @@
  * O(N²) pairwise intersection is fine for that scale.
  *
  * Self-contained: depends only on `./types` and arc helpers in
- * `./compositionArcMath`.
+ * `./compositionArcMath`. The steps it is made of (split at crossings, pool the
+ * vertices, chain what is left) are exported for `./pathOffset`, which keeps
+ * its pieces by another test.
  */
 
 import { PathSegment } from './types';
@@ -215,7 +217,7 @@ function intersectArcArc(a: PathSegment, b: PathSegment, rec: SplitRecorder) {
   }
 }
 
-function intersectPair(a: PathSegment, b: PathSegment, rec: SplitRecorder) {
+export function intersectPair(a: PathSegment, b: PathSegment, rec: SplitRecorder) {
   if (a.kind === 'line' && b.kind === 'line') intersectLineLine(a, b, rec);
   else if (a.kind === 'line') intersectLineArc(a, b, rec);
   else if (b.kind === 'line') intersectLineArc(b, a, (fb, fa) => rec(fa, fb));
@@ -304,27 +306,41 @@ export function properCrossings(a: PathSegment, b: PathSegment): number {
 // 3. Split + vertex pool
 // ---------------------------------------------------------------------------
 
-interface Edge {
+export interface Edge {
   seg: PathSegment;
   from: number; // vertex-pool indices
   to: number;
 }
 
-class VertexPool {
+export class VertexPool {
   points: Vec[] = [];
-  /** Find-or-add with SNAP merge (linear scan — N is tiny). */
+  /** Points by the square they lie in, a square being SNAP across. */
+  private squares = new Map<string, number[]>();
+  /** Find-or-add with SNAP merge: the earliest point within SNAP on both axes. */
   index(p: readonly [number, number]): number {
-    for (let i = 0; i < this.points.length; i++) {
-      const q = this.points[i];
-      if (Math.abs(q[0] - p[0]) <= SNAP && Math.abs(q[1] - p[1]) <= SNAP) return i;
+    const sx = Math.floor(p[0] / SNAP);
+    const sy = Math.floor(p[1] / SNAP);
+    let found = -1;
+    for (let x = sx - 1; x <= sx + 1; x++) {
+      for (let y = sy - 1; y <= sy + 1; y++) {
+        for (const i of this.squares.get(`${x},${y}`) ?? []) {
+          const q = this.points[i];
+          if (Math.abs(q[0] - p[0]) <= SNAP && Math.abs(q[1] - p[1]) <= SNAP && (found < 0 || i < found)) found = i;
+        }
+      }
     }
+    if (found >= 0) return found;
+    const key = `${sx},${sy}`;
+    const square = this.squares.get(key);
+    const at = this.points.length;
+    if (square) square.push(at); else this.squares.set(key, [at]);
     this.points.push([p[0], p[1]]);
-    return this.points.length - 1;
+    return at;
   }
 }
 
 /** Split every segment at its recorded fractions; snap ends into the pool. */
-function buildEdges(segments: PathSegment[], splits: number[][], pool: VertexPool): Edge[] {
+export function buildEdges(segments: PathSegment[], splits: number[][], pool: VertexPool): Edge[] {
   const edges: Edge[] = [];
   segments.forEach((seg, i) => {
     const fs = (splits[i] || [])
@@ -359,7 +375,7 @@ function buildEdges(segments: PathSegment[], splits: number[][], pool: VertexPoo
 // hang inside the boundary where the leftmost walk never turns onto them.
 // ---------------------------------------------------------------------------
 
-interface DirectedEdge {
+export interface DirectedEdge {
   edge: Edge;
   reversed: boolean;
   from: number;
@@ -480,7 +496,7 @@ function walkOuter(edges: Edge[], pool: VertexPool): PathSegment[] | null {
 // 5. Post-process
 // ---------------------------------------------------------------------------
 
-function postProcess(chain: PathSegment[]): PathSegment[] {
+export function postProcess(chain: PathSegment[]): PathSegment[] {
   // Exact closure: snap each start to the previous end, first to last.
   for (let i = 1; i < chain.length; i++) {
     chain[i].start = [chain[i - 1].end[0], chain[i - 1].end[1]];
@@ -553,7 +569,7 @@ export function unionOutline(segments: readonly PathSegment[]): PathSegment[] {
  * Sign convention is arbitrary but consistent; only `!== 0` (filled) and the
  * relative left/right comparison matter downstream.
  */
-function windingAtPoint(segs: readonly PathSegment[], px: number, py: number): number {
+export function windingAtPoint(segs: readonly PathSegment[], px: number, py: number): number {
   const T = 1e-9;
   let wn = 0;
   for (const seg of segs) {
@@ -616,7 +632,7 @@ function edgeProbe(seg: PathSegment): { mx: number; my: number; nx: number; ny: 
 /** Chain a set of consistently-oriented boundary edges (filled region on the
  *  right of travel) into closed loops, resolving junctions with the same
  *  sharpest-left-turn rule as walkOuter. Returns null on any open chain. */
-function chainBoundaryLoops(boundary: DirectedEdge[]): PathSegment[][] | null {
+export function chainBoundaryLoops(boundary: DirectedEdge[]): PathSegment[][] | null {
   const outgoing = new Map<number, DirectedEdge[]>();
   for (const d of boundary) {
     const g = outgoing.get(d.from);
