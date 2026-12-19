@@ -32,9 +32,10 @@ export function useOffsetBar<S extends EditorSession>({
   fadeTarget: RGBColor;
   fadeTargetRef: { current: RGBColor };
   /** For a host that draws the page itself (`CanvasSurface`'s `pageHidden`,
-   *  which hides the ghosts with the page): shows an entry not yet committed,
-   *  null to stop (`GestureHooks.previewBrush`). It is handed the press the
-   *  draft would make in place of the ghosts. Stable. */
+   *  which hides the ghosts with the page): shows an entry not yet committed
+   *  until it is told another, or null to stop. It is told of a change alone,
+   *  so what it shows must stand through the shell's other renders. It is
+   *  handed the press the draft would make in place of the ghosts. Stable. */
   showEntry?: (entry: (() => SessionEntry | null) | null) => void;
 }) {
   const ringsRef = useRef<OffsetRings | null>(null);

@@ -454,7 +454,9 @@ one undo step.
   and a render of the shell at most every 120 ms for them.
 · **A host that draws the page itself** (`pageHidden`) hides the ghosts with
   it, so it passes the hook `showEntry` and is handed the press's own
-  entry to show, as `GestureHooks.previewBrush` is (Tessie's stage).
+  entry to show, until it is told another or null (Tessie's stage). It is
+  told of a change alone: what it shows has to stand through the shell's
+  other renders.
 
 `EditorShell.tsx` itself is still each app's, and is most of what is left of
 the consolidation: §4.2 item 6 says what remains of it and §4.3 how it is
