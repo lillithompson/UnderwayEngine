@@ -1,19 +1,26 @@
 /**
- * Boolean-union geometry for closed line+arc outlines: clean a closed,
- * possibly self-intersecting / multi-loop outline into non-self-intersecting
- * boundary contours. Two entry points:
- *   - `unionOutline`         → the outer boundary only (holes collapsed).
- *   - `unionRegionContours`  → outer boundary + enclosed holes, ready to fill
- *                              with `fill-rule="nonzero"`.
+ * Boolean geometry for closed line+arc outlines: clean closed, possibly
+ * self-intersecting / multi-loop outlines into non-self-intersecting
+ * boundary contours. Three entry points:
+ *   - `unionOutline`           → the outer boundary only (holes collapsed).
+ *   - `unionRegionContours`    → outer boundary + enclosed holes, ready to fill
+ *                                with `fill-rule="nonzero"`.
+ *   - `booleanRegionContours`  → the same for a RULE over several shapes: what
+ *                                any of them fills (union), what the first
+ *                                fills and no other does (subtract), what all
+ *                                fill (intersect), what an odd number fill
+ *                                (exclude).
  *
- * Inputs are expected CW-wound (screen y-down). Arcs are exact in and out:
- * sub-arcs keep their center, nothing is flattened. Runs on tens of segments —
- * O(N²) pairwise intersection is fine for that scale.
+ * Inputs are expected CW-wound (screen y-down) for the first two; the third
+ * reads each shape by its own winding and asks nothing of how it turns. Arcs
+ * are exact in and out: sub-arcs keep their center, nothing is flattened.
+ * The cost is the square of the segment count, with boxes to reject most
+ * pairs ({@link crossingSplits}).
  *
- * Self-contained: depends only on `./types` and arc helpers in
- * `./compositionArcMath`. The steps it is made of (split at crossings, pool the
- * vertices, chain what is left) are exported for `./pathOffset`, which keeps
- * its pieces by another test.
+ * Depends only on `./types`, the arc helpers in `./compositionArcMath` and
+ * the arc's box in `./compositionArcHitTest`. The steps it is made of (split
+ * at crossings, pool the vertices, chain what is left) are exported for
+ * `./pathOffset`, which keeps its pieces by another test.
  */
 
 import { PathSegment } from './types';
@@ -28,6 +35,7 @@ import {
   computeSignedArea,
   reverseSegment,
 } from './compositionArcMath';
+import { arcBoundingBox } from './compositionArcHitTest';
 
 const EPS = 1e-6;
 /** Vertex-pool merge radius: crossings closer than this collapse to one vertex. */
@@ -224,6 +232,41 @@ export function intersectPair(a: PathSegment, b: PathSegment, rec: SplitRecorder
   else intersectArcArc(a, b, rec);
 }
 
+/** Boxes this far apart may still meet: wider than any tolerance a pair is
+ *  met by, the tangency window of a large arc included. */
+const CROSSING_SLACK = 1e-3;
+
+/**
+ * Where each segment is met by the others, as fractions along it
+ * ({@link intersectPair}, every pair whose boxes come within `slack`). A
+ * fraction at an end is recorded too; {@link buildEdges} leaves those out.
+ *
+ * Sorted by left edge, a segment is offered only those whose boxes still
+ * overlap its own span: a few apiece for a drawing of short strokes, where
+ * every pair of a long pencil line is millions. It only ever leaves out a
+ * pair whose boxes are apart, and a meeting point lies on both segments.
+ */
+export function crossingSplits(segs: readonly PathSegment[], slack: number = CROSSING_SLACK): number[][] {
+  const splits: number[][] = segs.map(() => []);
+  const boxes = segs.map((seg) => arcBoundingBox([seg])!);
+  const order = segs.map((_, i) => i).sort((a, b) => boxes[a].minX - boxes[b].minX);
+  for (let n = 0; n < order.length; n++) {
+    const i = order[n];
+    const a = boxes[i];
+    for (let m = n + 1; m < order.length; m++) {
+      const j = order[m];
+      const b = boxes[j];
+      if (b.minX > a.maxX + slack) break;
+      if (b.minY > a.maxY + slack || b.maxY < a.minY - slack) continue;
+      intersectPair(segs[i], segs[j], (fi, fj) => {
+        splits[i].push(fi);
+        splits[j].push(fj);
+      });
+    }
+  }
+  return splits;
+}
+
 /**
  * Count strictly-interior transversal crossings between two segments —
  * exact, no flattening. Endpoint touches, tangencies, collinear overlaps and
@@ -310,6 +353,8 @@ export interface Edge {
   seg: PathSegment;
   from: number; // vertex-pool indices
   to: number;
+  /** Which of the segments handed to {@link buildEdges} this was cut from. */
+  index: number;
 }
 
 export class VertexPool {
@@ -359,7 +404,7 @@ export function buildEdges(segments: PathSegment[], splits: number[][], pool: Ve
       // Re-anchor endpoints to the pooled vertices so the walk is watertight.
       piece.start = [pool.points[from][0], pool.points[from][1]];
       piece.end = [pool.points[to][0], pool.points[to][1]];
-      edges.push({ seg: piece, from, to });
+      edges.push({ seg: piece, from, to, index: i });
     }
   });
   return edges;
@@ -530,18 +575,8 @@ export function unionOutline(segments: readonly PathSegment[]): PathSegment[] {
   const segs = normalize(segments);
   if (segs.length < 2) return fallback();
 
-  const splits: number[][] = segs.map(() => []);
-  for (let i = 0; i < segs.length; i++) {
-    for (let j = i + 1; j < segs.length; j++) {
-      intersectPair(segs[i], segs[j], (fi, fj) => {
-        if (fi > EPS && fi < 1 - EPS) splits[i].push(fi);
-        if (fj > EPS && fj < 1 - EPS) splits[j].push(fj);
-      });
-    }
-  }
-
   const pool = new VertexPool();
-  const edges = buildEdges(segs, splits, pool);
+  const edges = buildEdges(segs, crossingSplits(segs), pool);
   if (edges.length < 2) return fallback();
 
   const walked = walkOuter(edges, pool);
@@ -568,9 +603,16 @@ export function unionOutline(segments: readonly PathSegment[]): PathSegment[] {
  * exactly against lines and arcs (horizontal ray to +x, signed crossings).
  * Sign convention is arbitrary but consistent; only `!== 0` (filled) and the
  * relative left/right comparison matter downstream.
+ *
+ * A crossing is a passage between `y <= py` and `y > py`, for a line and for
+ * an arc alike, so a ray through a vertex counts the two segments that meet
+ * there as ONE passage or none, whatever they are. An arc is read as the
+ * pieces of it that only rise or only fall ({@link arcRiseCrossings}): asked
+ * instead whether the crossing's angle lay on the arc, both arcs meeting at
+ * a point on the ray answered yes, and a point left of a semicircle, level
+ * with the joint of its two quarter arcs, read as inside it.
  */
 export function windingAtPoint(segs: readonly PathSegment[], px: number, py: number): number {
-  const T = 1e-9;
   let wn = 0;
   for (const seg of segs) {
     if (seg.kind === 'line') {
@@ -581,24 +623,48 @@ export function windingAtPoint(segs: readonly PathSegment[], px: number, py: num
         if (xc > px) wn += ey > sy ? 1 : -1;
       }
     } else {
-      const cx = seg.center[0], cy = seg.center[1];
-      const r = arcRadius(seg);
-      const dyc = py - cy;
-      if (Math.abs(dyc) > r) continue;
-      const dxc = Math.sqrt(Math.max(r * r - dyc * dyc, 0));
-      const sweepCW = arcAngles(seg).da >= 0; // CW (screen y-down) ⇒ travels +angle
-      for (const s of dxc < T ? [0] : [1, -1]) {
-        const xc = cx + s * dxc;
-        if (xc <= px || Math.abs(xc - cx) < T) continue;
-        const ang = Math.atan2(py - cy, xc - cx);
-        if (!angleOnArc(seg, ang)) continue;
-        // Vertical motion sign in the sweep direction ∝ (sweepCW ? +1 : −1)·cosθ,
-        // and cosθ has the sign of (xc − cx). Positive = moving down-screen
-        // (y-down convention), mirroring the line branch's `ey > sy` test.
-        const dySign = (sweepCW ? 1 : -1) * (xc - cx);
-        wn += dySign > 0 ? 1 : -1;
-      }
+      wn += arcRiseCrossings(seg, px, py);
     }
+  }
+  return wn;
+}
+
+/**
+ * One arc's signed crossings of the ray from (px,py) to +x. The arc is cut
+ * at the top and the bottom of its circle, so that each piece's y only
+ * rises or only falls and lies on one side of the centre; a piece then
+ * crosses as a line does, by its two ends. The arc's own two ends are read
+ * as stored, so they are the very numbers the segments it joins hold.
+ */
+function arcRiseCrossings(seg: Extract<PathSegment, { kind: 'arc' }>, px: number, py: number): number {
+  const [cx, cy] = seg.center;
+  const r = arcRadius(seg);
+  const { a0, da } = arcAngles(seg);
+  if (r <= EPS || da === 0) return 0;
+  const dyc = py - cy;
+  if (Math.abs(dyc) > r + EPS) return 0;
+  const dir = da > 0 ? 1 : -1;
+  // The circle's bottom is at angle π/2 and its top at −π/2 (y-down): the
+  // angles π/2 + kπ, y = cy + r for an even k and cy − r for an odd one.
+  const cuts: { a: number; y: number }[] = [{ a: a0, y: seg.start[1] }];
+  let k = dir > 0
+    ? Math.floor((a0 - Math.PI / 2) / Math.PI) + 1
+    : Math.ceil((a0 - Math.PI / 2) / Math.PI) - 1;
+  for (; ; k += dir) {
+    const a = Math.PI / 2 + k * Math.PI;
+    if ((a0 + da - a) * dir <= 1e-12) break;
+    if ((a - a0) * dir > 1e-12) cuts.push({ a, y: k % 2 === 0 ? cy + r : cy - r });
+  }
+  cuts.push({ a: a0 + da, y: seg.end[1] });
+  const reach = Math.sqrt(Math.max(r * r - dyc * dyc, 0));
+  let wn = 0;
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const from = cuts[i];
+    const to = cuts[i + 1];
+    const rising = from.y <= py && to.y > py;
+    if (!rising && !(from.y > py && to.y <= py)) continue;
+    const xc = Math.cos((from.a + to.a) / 2) >= 0 ? cx + reach : cx - reach;
+    if (xc > px) wn += rising ? 1 : -1;
   }
   return wn;
 }
@@ -696,6 +762,117 @@ function isDirectionallyBalanced(segs: readonly PathSegment[]): boolean {
   return verts.every((v) => v.bal === 0);
 }
 
+/** How far off an edge's middle its two sides are read, by its length. */
+type SideReach = (length: number) => number;
+
+/** The reach {@link unionRegionContours} has always read at: a twentieth
+ *  of the edge, no nearer than a thousandth of a cell and no further than a
+ *  quarter of one. */
+const BAG_REACH: SideReach = (length) => Math.max(1e-3, Math.min(0.05 * length, 0.25));
+
+/** The reach a rule over several shapes reads its OWN shape's two sides at.
+ *  Short, because only that shape's other edges can come between: a ring a
+ *  thousandth of a cell wide is not a drawing anyone made. */
+const OWN_REACH: SideReach = (length) => Math.min(1e-3, 0.02 * length);
+
+/**
+ * The boundary of the region a RULE over closed shapes fills, as clean
+ * contours in one array: the outer loops (CW, positive area) first, widest
+ * first, then the holes (CCW, negative area). `fills` is told, for one
+ * place, which of the shapes fill it, and says whether the region does.
+ * Empty when the region is; null when its edge does not close.
+ *
+ * Every shape's segments are split where any of them meet, pieces lying on
+ * one another become one edge, and an edge is kept where the region is on
+ * exactly one of its sides, turned so that side is its right. A shape the
+ * edge is no part of fills both sides alike, so it is asked once, at the
+ * edge's very middle, where nothing of it runs: no reach to step over a
+ * shape thinner than it. Only a shape the edge was cut from is read to each
+ * side, `reach` off the middle.
+ */
+function ruledContours(
+  shapes: readonly (readonly PathSegment[])[],
+  fills: (inside: readonly boolean[]) => boolean,
+  reach: SideReach,
+): PathSegment[] | null {
+  const segs: PathSegment[] = [];
+  const shapeOf: number[] = [];
+  shapes.forEach((shape, k) => {
+    for (const seg of normalize(shape)) {
+      segs.push(seg);
+      shapeOf.push(k);
+    }
+  });
+  if (segs.length < 2) return null;
+
+  const pool = new VertexPool();
+  // Pieces lying on one another are one edge, and it is every shape's that
+  // has a piece there: an out-and-back fold of one shape, or the side two
+  // shapes share. The reading of each side counts all of them, so the
+  // boundary must hold the edge once, or the second is walked into a loop
+  // over the first.
+  const edges = new Map<string, { edge: Edge; owners: Set<number> }>();
+  for (const e of buildEdges(segs, crossingSplits(segs), pool)) {
+    const a = Math.min(e.from, e.to);
+    const b = Math.max(e.from, e.to);
+    const ck = e.seg.kind === 'arc'
+      ? `${Math.round(e.seg.center[0] * 1e3)},${Math.round(e.seg.center[1] * 1e3)}`
+      : '';
+    const key = `${a}-${b}-${e.seg.kind}-${ck}`;
+    const seen = edges.get(key);
+    if (seen) seen.owners.add(shapeOf[e.index]);
+    else edges.set(key, { edge: e, owners: new Set([shapeOf[e.index]]) });
+  }
+  if (edges.size < 2) return null;
+
+  const boxes = shapes.map((shape) => arcBoundingBox(shape));
+  const insideAt = (k: number, x: number, y: number): boolean => {
+    const box = boxes[k];
+    return !!box && x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY
+      && windingAtPoint(shapes[k], x, y) !== 0;
+  };
+  const right: boolean[] = shapes.map(() => false);
+  const left: boolean[] = shapes.map(() => false);
+  const boundary: DirectedEdge[] = [];
+  for (const { edge: e, owners } of edges.values()) {
+    const { mx, my, nx, ny } = edgeProbe(e.seg);
+    const eps = reach(segLength(e.seg));
+    for (let k = 0; k < shapes.length; k++) {
+      if (owners.has(k)) {
+        right[k] = insideAt(k, mx + nx * eps, my + ny * eps);
+        left[k] = insideAt(k, mx - nx * eps, my - ny * eps);
+      } else {
+        right[k] = left[k] = insideAt(k, mx, my);
+      }
+    }
+    const filledRight = fills(right);
+    if (filledRight === fills(left)) continue; // inside the region, or outside it
+    const reversed = !filledRight; // make the filled side the right of travel
+    boundary.push({
+      edge: e,
+      reversed,
+      from: reversed ? e.to : e.from,
+      to: reversed ? e.from : e.to,
+      used: false,
+    });
+  }
+  if (boundary.length === 0) return [];
+
+  const loops = chainBoundaryLoops(boundary);
+  if (!loops) return null;
+
+  // Post-process and classify each loop; drop numerical slivers.
+  const processed = loops
+    .map((loop) => {
+      const pp = postProcess(loop);
+      return { pp, area: computeSignedArea(pp) };
+    })
+    .filter((p) => Math.abs(p.area) > 1e-7);
+  // Outer loops (positive area) first, holes (negative) last.
+  processed.sort((a, b) => b.area - a.area);
+  return processed.flatMap((p) => p.pp);
+}
+
 /**
  * Full boundary (outer + holes) of one closed, possibly self-intersecting
  * line+arc outline, as clean non-self-intersecting contours concatenated into
@@ -721,83 +898,46 @@ export function unionRegionContours(segments: readonly PathSegment[]): PathSegme
   // boundary with the orientation-independent outer-boundary walk instead.
   if (!isDirectionallyBalanced(segments)) return unionOutline(segments);
 
-  const segs = normalize(segments);
-  if (segs.length < 2) return fallback();
-
-  const splits: number[][] = segs.map(() => []);
-  for (let i = 0; i < segs.length; i++) {
-    for (let j = i + 1; j < segs.length; j++) {
-      intersectPair(segs[i], segs[j], (fi, fj) => {
-        if (fi > EPS && fi < 1 - EPS) splits[i].push(fi);
-        if (fj > EPS && fj < 1 - EPS) splits[j].push(fj);
-      });
-    }
-  }
-
-  const pool = new VertexPool();
-  const allEdges = buildEdges(segs, splits, pool);
-  if (allEdges.length < 2) return fallback();
-
-  // Collapse coincident duplicate edges (out-and-back fold-backs traverse the
-  // same geometry twice; buildEdges emits one Edge per original segment). The
-  // winding probe below already accounts for the doubled coverage, so the
-  // boundary must reference each geometric edge once — otherwise the duplicate
-  // gets walked into a second, overlapping loop.
-  const edges: Edge[] = [];
-  const seen = new Set<string>();
-  for (const e of allEdges) {
-    const a = Math.min(e.from, e.to);
-    const b = Math.max(e.from, e.to);
-    const ck = e.seg.kind === 'arc'
-      ? `${Math.round(e.seg.center[0] * 1e3)},${Math.round(e.seg.center[1] * 1e3)}`
-      : '';
-    const key = `${a}-${b}-${e.seg.kind}-${ck}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    edges.push(e);
-  }
-  if (edges.length < 2) return fallback();
-
-  // Classify each split edge: probe just left and right of its midpoint and
-  // keep it only where the filled (nonzero) region is on exactly one side.
-  // Orient the kept edge so the filled region lies on its right (→ CW outer,
-  // CCW holes), matching unionOutline's outer-boundary winding.
-  const boundary: DirectedEdge[] = [];
-  for (const e of edges) {
-    const { mx, my, nx, ny } = edgeProbe(e.seg);
-    const eps = Math.max(1e-3, Math.min(0.05 * segLength(e.seg), 0.25));
-    const filledRight = windingAtPoint(segments, mx + nx * eps, my + ny * eps) !== 0;
-    const filledLeft = windingAtPoint(segments, mx - nx * eps, my - ny * eps) !== 0;
-    if (filledRight === filledLeft) continue; // interior or exterior edge
-    const reversed = !filledRight; // make the filled side the right of travel
-    boundary.push({
-      edge: e,
-      reversed,
-      from: reversed ? e.to : e.from,
-      to: reversed ? e.from : e.to,
-      used: false,
-    });
-  }
-  if (boundary.length < 2) return fallback();
-
-  const loops = chainBoundaryLoops(boundary);
-  if (!loops) return fallback();
-
-  // Post-process and classify each loop; drop numerical slivers.
-  const processed = loops
-    .map((loop) => {
-      const pp = postProcess(loop);
-      return { pp, area: computeSignedArea(pp) };
-    })
-    .filter((p) => Math.abs(p.area) > 1e-7);
-  if (processed.length === 0 || !processed.some((p) => p.area > 0)) return fallback();
-
-  // Outer loops (positive area) first, holes (negative) last.
-  processed.sort((a, b) => b.area - a.area);
-  const result: PathSegment[] = [];
-  for (const p of processed) result.push(...p.pp);
-
-  // Sanity: net region area must be positive (outer dominates holes).
-  if (computeSignedArea(result) <= 0) return fallback();
+  // One bag, filled where its own winding is not zero.
+  const result = ruledContours([segments], (inside) => inside[0], BAG_REACH);
+  // Sanity: net region area must be positive (outer dominates holes), which
+  // an empty result's is not.
+  if (!result || computeSignedArea(result) <= 0) return fallback();
   return result;
+}
+
+/** The four ways closed shapes combine into one region. */
+export type RegionOp = 'union' | 'subtract' | 'intersect' | 'exclude';
+
+/** Whether a place is in the region, by which of the shapes fill it. */
+const REGION_RULES: Record<RegionOp, (inside: readonly boolean[]) => boolean> = {
+  union: (inside) => inside.some(Boolean),
+  // The FIRST shape is what is cut; every other is a cutter.
+  subtract: (inside) => inside[0] && !inside.some((v, k) => k > 0 && v),
+  intersect: (inside) => inside.every(Boolean),
+  // What an odd number of them fill: of two shapes, either but not both.
+  exclude: (inside) => inside.reduce((n, v) => n + (v ? 1 : 0), 0) % 2 === 1,
+};
+
+/**
+ * The region `op` makes of several closed shapes, as {@link
+ * unionRegionContours} gives one: clean contours in one array, outer loops
+ * (CW) first and holes (CCW) after, which fills as the region under
+ * `fill-rule="nonzero"`. A region in several pieces is several outer loops.
+ *
+ * Each shape is its closed loops as they are filled: inside it is where its
+ * OWN winding is not zero, so a shape with a hole keeps it and no shape need
+ * turn the way another does. Their order matters to `subtract` alone, which
+ * cuts the first by the rest.
+ *
+ * Empty when nothing is left (shapes that do not overlap intersected, a
+ * shape subtracted from under a larger one); null when the region's edge
+ * does not close, which is a shape handed in open.
+ */
+export function booleanRegionContours(
+  shapes: readonly (readonly PathSegment[])[],
+  op: RegionOp,
+): PathSegment[] | null {
+  if (shapes.length < 2) return null;
+  return ruledContours(shapes, REGION_RULES[op], OWN_REACH);
 }

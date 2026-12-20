@@ -27,7 +27,7 @@ import {
 import { arcBoundingBox } from './compositionArcHitTest';
 import { pointToArcSegmentDistSq, pointToLineSegmentDistSq } from './compositionPathHitTest';
 import {
-  buildEdges, chainBoundaryLoops, intersectPair, postProcess, properCrossings, unionRegionContours, VertexPool,
+  buildEdges, chainBoundaryLoops, crossingSplits, postProcess, properCrossings, unionRegionContours, VertexPool,
   windingAtPoint, type DirectedEdge,
 } from './outlineUnion';
 import { clonePathSegment } from './pathSegmentUtils';
@@ -184,28 +184,6 @@ type Box = NonNullable<ReturnType<typeof arcBoundingBox>>;
 
 const boxOf = (seg: PathSegment): Box => arcBoundingBox([seg])!;
 
-/** Where each segment is crossed by the others, as fractions along it. */
-function crossings(segs: readonly PathSegment[]): number[][] {
-  const splits: number[][] = segs.map(() => []);
-  const boxes = segs.map(boxOf);
-  const order = segs.map((_, i) => i).sort((a, b) => boxes[a].minX - boxes[b].minX);
-  for (let n = 0; n < order.length; n++) {
-    const i = order[n];
-    const a = boxes[i];
-    for (let m = n + 1; m < order.length; m++) {
-      const j = order[m];
-      const b = boxes[j];
-      if (b.minX > a.maxX + NEAR) break;
-      if (b.minY > a.maxY + NEAR || b.maxY < a.minY - NEAR) continue;
-      intersectPair(segs[i], segs[j], (fi, fj) => {
-        splits[i].push(fi);
-        splits[j].push(fj);
-      });
-    }
-  }
-  return splits;
-}
-
 /** Is `p` at least `reach` from every one of these segments? */
 function clearOf(p: Vec, source: readonly PathSegment[], boxes: readonly Box[], reach: number): boolean {
   if (reach <= 0) return true;
@@ -268,7 +246,7 @@ function roundLoops(
     .filter((s) => clearOf(piecePointAt(s, 0.5), measured, boxes, d - slack - segLength(s) / 2));
   const pool = new VertexPool();
   const kept: DirectedEdge[] = [];
-  for (const edge of buildEdges(pieces, crossings(pieces), pool)) {
+  for (const edge of buildEdges(pieces, crossingSplits(pieces, NEAR), pool)) {
     const mid = piecePointAt(edge.seg, 0.5);
     if (!clearOf(mid, measured, boxes, d - slack)) continue;
     if (fill.length > 0 && (windingAtPoint(fill, mid[0], mid[1]) !== 0) !== (side === 'inside')) continue;
