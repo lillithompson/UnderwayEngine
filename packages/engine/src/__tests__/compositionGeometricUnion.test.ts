@@ -16,7 +16,10 @@ import {
 } from '../compositionOps';
 import { isClosedPath, computeSignedArea, chainSegmentsLoops, computeCircleSegments, arcAngles } from '../compositionArcMath';
 import { arcBoundingBox } from '../compositionArcHitTest';
-import { canUnion, buildUnionFromSources, buildUnionEntry, canUnionSelection } from '../compositionGeometricUnion';
+import {
+  canUnion, buildUnionFromSources, buildBooleanEntry, canBooleanSelection, booleanLeavesNothing, isBooleanShape,
+  BOOLEAN_OPS, type BooleanOp,
+} from '../compositionGeometricUnion';
 
 const WHITE: RGBColor = { r: 255, g: 255, b: 255 };
 
@@ -193,7 +196,7 @@ function makeStateFull(
   };
 }
 
-describe('canUnionSelection (pattern fills)', () => {
+describe('canBooleanSelection (pattern fills)', () => {
   it('is true for two selected pattern fills (mask + tiled figure each)', () => {
     const p = makePatternFill('1', 0, 0, 10, 'k');
     const q = makePatternFill('2', 5, 5, 10, 'k');
@@ -201,7 +204,7 @@ describe('canUnionSelection (pattern fills)', () => {
       [p.figure, q.figure], [p.mask, q.mask], [p.group, q.group],
       ['f1', 'm1', 'f2', 'm2'], ['f1', 'm1', 'f2', 'm2'],
     );
-    expect(canUnionSelection(state, state.selectedFigureIds)).toBe(true);
+    expect(canBooleanSelection(state, state.selectedFigureIds)).toBe(true);
   });
 
   it('is false when a plain (non-tile) figure is also selected', () => {
@@ -214,11 +217,11 @@ describe('canUnionSelection (pattern fills)', () => {
       [p.figure, q.figure, plainFig], [p.mask, q.mask], [p.group, q.group],
       ['f1', 'm1', 'f2', 'm2', 'fp'], ['f1', 'm1', 'f2', 'm2', 'fp'],
     );
-    expect(canUnionSelection(state, state.selectedFigureIds)).toBe(false);
+    expect(canBooleanSelection(state, state.selectedFigureIds)).toBe(false);
   });
 });
 
-describe('buildUnionEntry (pattern fills)', () => {
+describe('buildBooleanEntry (pattern fills)', () => {
   it('all pattern-filled → result is a pattern fill cloned from the top-most shape', () => {
     const p = makePatternFill('1', 0, 0, 10, 'keyA');
     const q = makePatternFill('2', 5, 5, 10, 'keyB'); // q is later → top-most
@@ -227,7 +230,7 @@ describe('buildUnionEntry (pattern fills)', () => {
       ['f1', 'm1', 'f2', 'm2'], ['f1', 'm1', 'f2', 'm2'],
     );
 
-    const built = buildUnionEntry(state, state.selectedFigureIds)!;
+    const built = buildBooleanEntry(state, state.selectedFigureIds, 'union')!;
     expect(built).not.toBeNull();
     expect(built.entry[0].op).toBe('replaceScene');
 
@@ -262,7 +265,7 @@ describe('buildUnionEntry (pattern fills)', () => {
       ['f1', 'm1', 'plain'], ['f1', 'm1', 'plain'],
     );
 
-    const built = buildUnionEntry(state, state.selectedFigureIds)!;
+    const built = buildBooleanEntry(state, state.selectedFigureIds, 'union')!;
     const next = applyCompOps(state, built.entry);
     expect(next.svgObjects).toHaveLength(1);
     expect(next.svgObjects[0].isPatternFill).toBeFalsy();
@@ -280,7 +283,7 @@ describe('buildUnionEntry (pattern fills)', () => {
       order.slice(), order.slice(),
     );
 
-    const built = buildUnionEntry(state, state.selectedFigureIds)!;
+    const built = buildBooleanEntry(state, state.selectedFigureIds, 'union')!;
     const applied = applyCompOps(state, built.entry);
     const reverted = revertCompOps(applied, built.entry);
 
@@ -374,5 +377,258 @@ describe('union bounding box surrounds every produced edge', () => {
     expect(entry).not.toBeNull();
     const segs = entry![0].op === 'unionObjects' ? entry![0].result.segments : [];
     assertBboxContainsAllEdges(segs);
+  });
+});
+
+// ── The family: union / subtract / intersect / exclude ───────────────────
+
+/** `a` behind, `b` in front: two 10-cell squares overlapping in a 5-cell one. */
+function twoSquares(aOver: Partial<SVGObject> = {}, bOver: Partial<SVGObject> = {}) {
+  const a = makeSVG('a', squareCW(0, 0, 10), aOver);
+  const b = makeSVG('b', squareCW(5, 5, 10), bOver);
+  return makeState([a, b], ['a', 'b']);
+}
+
+function combined(state: CompositionState, op: BooleanOp, ids = state.selectedFigureIds) {
+  const built = buildBooleanEntry(state, ids, op)!;
+  expect(built).not.toBeNull();
+  const next = applyCompOps(state, built.entry);
+  return { built, next, result: next.svgObjects.find((s) => s.id === built.resultId)! };
+}
+
+describe('isBooleanShape', () => {
+  it('is a closed, single-look outline', () => {
+    expect(isBooleanShape(makeSVG('a', squareCW(0, 0, 10)))).toBe(true);
+    expect(isBooleanShape(makeSVG('a', [line([0, 0], [10, 0]), line([10, 0], [10, 10])]))).toBe(false);
+    expect(isBooleanShape(makeSVG('a', squareCW(0, 0, 10), { tileMode: 'repeat' }))).toBe(false);
+  });
+
+  it('is not a shape in colour parts: it has no one look, nor one outline', () => {
+    const parts = makeSVG('a', squareCW(0, 0, 10), { subpaths: [{ segments: squareCW(0, 0, 10), color: WHITE }] });
+    expect(isBooleanShape(parts)).toBe(false);
+  });
+
+  it('is not the mask of a group, which clips what stands beside it — but a pattern fill’s is', () => {
+    expect(isBooleanShape(makeSVG('a', squareCW(0, 0, 10), { isMask: true }))).toBe(false);
+    expect(isBooleanShape(makeSVG('a', squareCW(0, 0, 10), { isMask: true, isPatternFill: true }))).toBe(true);
+  });
+});
+
+describe('canBooleanSelection', () => {
+  it('is true of two closed shapes and nothing else', () => {
+    const state = twoSquares();
+    expect(canBooleanSelection(state, new Set(['a', 'b']))).toBe(true);
+    expect(canBooleanSelection(state, new Set(['a']))).toBe(false);
+  });
+
+  it('is false when anything selected is not a closed shape: nothing selected is left behind', () => {
+    const state: CompositionState = {
+      ...twoSquares(),
+      images: [{ id: 'img', cellX: 0, cellY: 0, cellWidth: 4, cellHeight: 4 } as never],
+      texts: [{ id: 'txt', cellX: 0, cellY: 0, cellWidth: 4, cellHeight: 4 } as never],
+    };
+    expect(canBooleanSelection(state, new Set(['a', 'b', 'img']))).toBe(false);
+    expect(canBooleanSelection(state, new Set(['a', 'b', 'txt']))).toBe(false);
+    // …nor an id the scene does not hold at all (a thing of the host's own).
+    expect(canBooleanSelection(state, new Set(['a', 'b', 'bot:1']))).toBe(false);
+    expect(buildBooleanEntry(state, new Set(['a', 'b', 'txt']), 'union')).toBeNull();
+  });
+});
+
+describe('buildBooleanEntry', () => {
+  it.each([
+    ['union', 175], ['subtract', 75], ['intersect', 25], ['exclude', 150],
+  ] as [BooleanOp, number][])('%s replaces the two squares with one shape of area %d', (op, area) => {
+    const { next, result } = combined(twoSquares(), op);
+    expect(next.svgObjects).toHaveLength(1);
+    expect(isClosedPath(result.segments)).toBe(true);
+    expect(computeSignedArea(result.segments)).toBeCloseTo(area, 6);
+    // The box is the new outline's.
+    expect(result).toMatchObject(computeSVGBbox(result.segments));
+    expect(next.sceneOrder).toEqual([result.id]);
+  });
+
+  it('the menu’s order names all four', () => {
+    expect(BOOLEAN_OPS).toEqual(['union', 'subtract', 'intersect', 'exclude']);
+  });
+
+  it('subtract cuts the BACK shape by the ones in front, and keeps its look', () => {
+    const red: RGBColor = { r: 200, g: 0, b: 0 };
+    const blue: RGBColor = { r: 0, g: 0, b: 200 };
+    const state = twoSquares({ color: red, fillColor: red, name: 'Back' }, { color: blue, fillColor: blue, name: 'Front' });
+    const { result } = combined(state, 'subtract');
+    expect(result.color).toEqual(red);
+    expect(result.fillColor).toEqual(red);
+    expect(result.name).toBe('Back');
+    // What is left of `a`: its corner at the origin, not the corner `b` covered.
+    expect(result.cellX).toBeCloseTo(0);
+    expect(result.cellWidth).toBeCloseTo(10);
+    expect(computeSignedArea(result.segments)).toBeCloseTo(75, 6);
+  });
+
+  it('which is behind is the scene’s order, not the selection’s or the array’s', () => {
+    const state = { ...twoSquares(), sceneOrder: ['b', 'a'] }; // now `b` is behind
+    const { result } = combined(state, 'subtract');
+    // `b` less `a`: the far corner survives.
+    expect(result.cellX + result.cellWidth).toBeCloseTo(15);
+    expect(result.cellY + result.cellHeight).toBeCloseTo(15);
+  });
+
+  it.each(['union', 'intersect', 'exclude'] as BooleanOp[])('%s wears the FRONT shape’s look', (op) => {
+    const red: RGBColor = { r: 200, g: 0, b: 0 };
+    const blue: RGBColor = { r: 0, g: 0, b: 200 };
+    const state = twoSquares({ color: red, fillColor: red }, { color: blue, fillColor: blue, fillOpacity: 0.5 });
+    const { result } = combined(state, op);
+    expect(result.color).toEqual(blue);
+    expect(result.fillColor).toEqual(blue);
+    expect(result.fillOpacity).toBe(0.5);
+  });
+
+  it('hands on the whole look, the Fill bar’s fill, the stroke, the effects and the fade with it', () => {
+    const fill: SVGObject['fill'] = { type: 'solid', solid: { r: 1, g: 2, b: 3 }, stops: [], angle: 90, opacity: 0.8, blend: 'normal' };
+    const stroke: SVGObject['stroke'] = { width: 0.25, radius: 0.5 };
+    const effects: SVGObject['effects'] = { shadow: { dx: 1, dy: 1, blur: 2, color: { r: 0, g: 0, b: 0 }, alpha: 0.4 } };
+    const state = twoSquares({}, { fill, stroke, effects, opacity: 0.6, fade: 0.3, fadeColor: { r: 9, g: 9, b: 9 } });
+    const { result } = combined(state, 'union');
+    expect(result.fill).toEqual(fill);
+    expect(result.stroke).toEqual(stroke);
+    expect(result.effects).toEqual(effects);
+    expect(result.opacity).toBe(0.6);
+    expect(result.fade).toBe(0.3);
+    expect(result.fadeColor).toEqual({ r: 9, g: 9, b: 9 });
+  });
+
+  it('stands at the back-most source’s place in the paint order', () => {
+    const under = makeSVG('under', squareCW(40, 40, 2));
+    const between = makeSVG('between', squareCW(50, 50, 2));
+    const over = makeSVG('over', squareCW(60, 60, 2));
+    const a = makeSVG('a', squareCW(0, 0, 10));
+    const b = makeSVG('b', squareCW(5, 5, 10));
+    const state = { ...makeState([under, a, between, b, over], ['a', 'b']), sceneOrder: ['under', 'a', 'between', 'b', 'over'] };
+    const { next, result } = combined(state, 'union');
+    expect(next.sceneOrder).toEqual(['under', result.id, 'between', 'over']);
+  });
+
+  it('builds nothing when nothing is left, and says that is why', () => {
+    const a = makeSVG('a', squareCW(0, 0, 4));
+    const b = makeSVG('b', squareCW(20, 20, 4));
+    const apart = makeState([a, b], ['a', 'b']);
+    expect(buildBooleanEntry(apart, apart.selectedFigureIds, 'intersect')).toBeNull();
+    expect(booleanLeavesNothing(apart, apart.selectedFigureIds, 'intersect')).toBe(true);
+    // The same two do union, into one object of two pieces.
+    expect(booleanLeavesNothing(apart, apart.selectedFigureIds, 'union')).toBe(false);
+    expect(chainSegmentsLoops(combined(apart, 'union').result.segments)).toHaveLength(2);
+
+    // A shape under a larger one: nothing of it to keep.
+    const small = makeSVG('small', squareCW(2, 2, 2));
+    const big = makeSVG('big', squareCW(0, 0, 10));
+    const covered = makeState([small, big], ['small', 'big']);
+    expect(buildBooleanEntry(covered, covered.selectedFigureIds, 'subtract')).toBeNull();
+    expect(booleanLeavesNothing(covered, covered.selectedFigureIds, 'subtract')).toBe(true);
+  });
+
+  it('cuts a turned shape where it is DRAWN, not where its stored points lie', () => {
+    // A 2×10 bar turned a quarter by the Rotate slider's free angle: drawn
+    // lying down across the square, stored standing up beside it.
+    const square = makeSVG('sq', squareCW(0, 0, 10));
+    const bar = makeSVG('bar', poly([14, 0], [16, 0], [16, 10], [14, 10]), { angleDeg: 90 });
+    // Turned about its box's centre (15,5): it now spans x 10…20, y 4…6.
+    const beside = makeState([square, bar], ['sq', 'bar']);
+    expect(booleanLeavesNothing(beside, beside.selectedFigureIds, 'intersect')).toBe(true);
+
+    const across = makeSVG('bar', poly([9, 0], [11, 0], [11, 10], [9, 10]), { angleDeg: 90 });
+    // About (10,5): x 5…15, y 4…6, half of it over the square.
+    const state = makeState([square, across], ['sq', 'bar']);
+    const { result } = combined(state, 'intersect');
+    expect(computeSignedArea(result.segments)).toBeCloseTo(5 * 2, 6);
+    expect(result.cellX).toBeCloseTo(5);
+    expect(result.cellY).toBeCloseTo(4);
+    expect(result.cellWidth).toBeCloseTo(5);
+    expect(result.cellHeight).toBeCloseTo(2);
+    // The turn is in the outline now, and not layered over it a second time.
+    expect(result.angleDeg).toBeUndefined();
+  });
+
+  it('round-trips: revert brings the sources back as they were', () => {
+    const state = twoSquares();
+    for (const op of BOOLEAN_OPS) {
+      const built = buildBooleanEntry(state, state.selectedFigureIds, op)!;
+      const reverted = revertCompOps(applyCompOps(state, built.entry), built.entry);
+      expect(reverted.svgObjects).toEqual(state.svgObjects);
+      expect(reverted.sceneOrder).toEqual(state.sceneOrder);
+    }
+  });
+});
+
+describe('buildBooleanEntry (groups)', () => {
+  const group = (id: string, parentGroupId?: string): GroupNode => ({
+    id, name: id,
+    translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: 0, mirrorH: false, mirrorV: false,
+    ...(parentGroupId ? { parentGroupId } : null),
+  });
+
+  it('the result stays in the group its sources shared, where one still stands', () => {
+    const a = makeSVG('a', squareCW(0, 0, 10), { groupId: 'g' });
+    const b = makeSVG('b', squareCW(5, 5, 10), { groupId: 'g' });
+    const other = makeSVG('other', squareCW(30, 30, 4), { groupId: 'g' });
+    const state = makeStateFull([], [a, b, other], [group('g')], ['a', 'b', 'other'], ['a', 'b']);
+    const { next, result } = combined(state, 'union');
+    expect(result.groupId).toBe('g');
+    expect(next.groups.map((g) => g.id)).toEqual(['g']);
+    expect(next.sceneOrder).toEqual([result.id, 'other']);
+  });
+
+  it('a group the operation emptied is gone, and the result is loose', () => {
+    const a = makeSVG('a', squareCW(0, 0, 10), { groupId: 'g' });
+    const b = makeSVG('b', squareCW(5, 5, 10), { groupId: 'g' });
+    const state = makeStateFull([], [a, b], [group('g')], ['a', 'b'], ['a', 'b']);
+    const { built, next, result } = combined(state, 'subtract');
+    expect(result.groupId).toBeUndefined();
+    expect(next.groups).toHaveLength(0);
+    // …and undo puts the group back with both members in it.
+    const reverted = revertCompOps(next, built.entry);
+    expect(reverted.groups.map((g) => g.id)).toEqual(['g']);
+    expect(reverted.svgObjects.map((s) => s.groupId)).toEqual(['g', 'g']);
+  });
+
+  it('an emptied group inside a standing one leaves the result in the outer', () => {
+    const a = makeSVG('a', squareCW(0, 0, 10), { groupId: 'inner' });
+    const b = makeSVG('b', squareCW(5, 5, 10), { groupId: 'inner' });
+    const other = makeSVG('other', squareCW(30, 30, 4), { groupId: 'outer' });
+    const state = makeStateFull(
+      [], [a, b, other], [group('outer'), group('inner', 'outer')], ['a', 'b', 'other'], ['a', 'b'],
+    );
+    const { next, result } = combined(state, 'intersect');
+    expect(result.groupId).toBe('outer');
+    expect(next.groups.map((g) => g.id)).toEqual(['outer']);
+  });
+
+  it('shapes from two groups leave the result loose, and no group’s run broken', () => {
+    const a = makeSVG('a', squareCW(0, 0, 10), { groupId: 'g1' });
+    const a2 = makeSVG('a2', squareCW(40, 0, 4), { groupId: 'g1' });
+    const b = makeSVG('b', squareCW(5, 5, 10), { groupId: 'g2' });
+    const b2 = makeSVG('b2', squareCW(40, 40, 4), { groupId: 'g2' });
+    const order = ['a2', 'a', 'b', 'b2'];
+    const state = makeStateFull([], [a, a2, b, b2], [group('g1'), group('g2')], order, ['a', 'b']);
+    const { next, result } = combined(state, 'union');
+    expect(result.groupId).toBeUndefined();
+    expect(next.groups.map((g) => g.id).sort()).toEqual(['g1', 'g2']);
+    expect([...next.sceneOrder].sort()).toEqual(['a2', 'b2', result.id].sort());
+  });
+});
+
+describe('buildBooleanEntry (pattern fills, the other three)', () => {
+  it('subtract adopts the BACK shape’s pattern, the one it takes after', () => {
+    const p = makePatternFill('1', 0, 0, 10, 'keyA');
+    const q = makePatternFill('2', 5, 5, 10, 'keyB');
+    const state = makeStateFull(
+      [p.figure, q.figure], [p.mask, q.mask], [p.group, q.group],
+      ['f1', 'm1', 'f2', 'm2'], ['f1', 'm1', 'f2', 'm2'],
+    );
+    const { next, result } = combined(state, 'subtract');
+    expect(result.isPatternFill).toBe(true);
+    expect(next.figures).toHaveLength(1);
+    expect(next.figures[0].figureKey).toBe('keyA');
+    expect(computeSignedArea(result.segments)).toBeCloseTo(75, 6);
   });
 });

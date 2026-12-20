@@ -24,20 +24,20 @@ import { tintFillToPaint } from './imageTintFill';
  * — after it the scene outline holds one row where it held five, and that row
  * selects, transforms and moves as a single thing.
  *
- * NOT a boolean shape operation. The boolean family (union / difference /
- * intersect / exclude, of which only union is ported — see
- * `compositionGeometricUnion.ts`) resolves the OVERLAPS of closed regions into
- * a new region, and asks its sources to BE regions. Merge asks nothing of its
- * sources' geometry: every segment survives exactly where it was, open or
- * closed, overlapping or scattered. Two crossing lines merge into one object
- * holding two crossing lines; a boolean union of them is meaningless.
+ * NOT a boolean shape operation. The boolean family (union / subtract /
+ * intersect / exclude — see `compositionGeometricUnion.ts`) resolves the
+ * OVERLAPS of closed regions into a new region, and asks its sources to BE
+ * regions. Merge asks nothing of its sources' geometry: every segment
+ * survives exactly where it was, open or closed, overlapping or scattered.
+ * Two crossing lines merge into one object holding two crossing lines; a
+ * boolean union of them is meaningless.
  *
  * What survives: every source's geometry. What it wears: the FRONT-MOST
  * source's style — the first row of the Scene Outline, which lists front to
  * back. Its stroke color and width/dash (a width of 0, the Fill bar's "no
  * outline", included), its fill in whichever field carries it (the Fill bar's
  * `fill`, a flattened `fillPaint`, the legacy `fillColor`), its pattern fill,
- * effects, opacity and name. Merge two filled, outline-less shapes and you get
+ * effects, opacity, fade and name ({@link spentSourceLook}). Merge two filled, outline-less shapes and you get
  * one filled, outline-less shape; the fill paints every loop the merged
  * geometry closes (`buildClosedFillPathD`), and a loose line simply has no
  * interior to paint. Paint overlays are dropped: they are laid over one box
@@ -167,6 +167,32 @@ export function mergedSVGObject(
     id,
     segments,
     ...(perSourceColors ? { subpaths } : null),
+    ...spentSourceLook(top, filled),
+    ...(groupId ? { groupId, localSegments } : null),
+    ...computeSVGBbox(segments),
+  };
+}
+
+/**
+ * What an object made by spending others wears of the one it takes after:
+ * its stroke colour and its width / dash / rounding, its name, its effects
+ * and its opacity, and — when `filled` — its fill in whichever field carries
+ * it (the Fill bar's `fill`, a flattened `fillPaint`, the legacy
+ * `fillColor`). A merge takes after its front-most source, and so does a
+ * boolean combination, but a subtraction, which takes after the shape that
+ * was cut (compositionGeometricUnion.ts).
+ *
+ * Its PATTERN fill comes on the same rule as its stroke and its effects:
+ * the new object is that object, wearing what it wore, on another outline.
+ * The tile repeats across the new box and clips to whatever the new
+ * geometry encloses.
+ *
+ * What is NOT handed on is what belonged to the old outline itself: colour
+ * parts, the brushwork laid over its box (`paintOverlay`), the ends of a
+ * line, its place in a group.
+ */
+export function spentSourceLook(top: SVGObject, filled: boolean): Partial<SVGObject> & Pick<SVGObject, 'color'> {
+  return {
     color: { ...top.color },
     ...(top.name ? { name: top.name } : null),
     ...(filled && top.fill ? { fill: { ...top.fill, stops: top.fill.stops.map((st) => ({ ...st })) } } : null),
@@ -176,13 +202,11 @@ export function mergedSVGObject(
     ...(top.stroke ? { stroke: { ...top.stroke } } : null),
     ...(top.effects ? { effects: { ...top.effects } } : null),
     ...(top.opacity != null ? { opacity: top.opacity } : null),
-    // …and the front-most source's PATTERN fill, on the same rule as its
-    // stroke and its effects: the merged object is that object, wearing
-    // what it wore, with more outline. The tile repeats across the new
-    // box and clips to whatever the flattened geometry encloses.
+    // Its fade too: left behind, a faded shape came out of a merge in its
+    // full colours.
+    ...(top.fade ? { fade: top.fade } : null),
+    ...(top.fade && top.fadeColor ? { fadeColor: { ...top.fadeColor } } : null),
     ...(top.patternFill ? { patternFill: top.patternFill } : null),
-    ...(groupId ? { groupId, localSegments } : null),
-    ...computeSVGBbox(segments),
   };
 }
 

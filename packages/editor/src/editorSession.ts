@@ -97,7 +97,9 @@ import {
   bakeFadeIntoTextStyle,
 } from '@/engine/fadeBake';
 import { textInkOutset } from '@/engine/textArc';
-import { buildUnionEntry, canUnionSelection } from '@/engine/compositionGeometricUnion';
+import {
+  booleanLeavesNothing, buildBooleanEntry, canBooleanSelection, type BooleanOp,
+} from '@/engine/compositionGeometricUnion';
 import {
   buildMergeEntry, buildMergePaintEntry, canMergePaintSelection, canMergeSelection,
 } from '@/engine/compositionMergeObjects';
@@ -7403,42 +7405,70 @@ export function buildGroupSelectedMulti<TDoc = undefined>(
 }
 
 // ── Boolean shape operations ────────────────────────────────────────
-// Union here is the BOOLEAN one: it resolves the overlaps of closed regions
-// into a new region, the first of the family (union / difference /
-// intersect / exclude) the engine will grow. It is NOT the panel's Merge —
-// see {@link buildMergeSelectedMulti}, which flattens objects into one
-// object and asks nothing of their geometry. Keep the two apart: a boolean
-// op is about REGIONS, a merge is about OBJECTS.
+// The BOOLEAN family: union / subtract / intersect / exclude resolve the
+// overlaps of closed regions into a new region. They are NOT the panel's
+// Merge — see {@link buildMergeSelectedMulti}, which flattens objects into
+// one object and asks nothing of their geometry. Keep the two apart: a
+// boolean op is about REGIONS, a merge is about OBJECTS.
 //
-// Only the union half is ported, and no UI reaches it yet.
+// The multi-selection capsule's Shape segment is the way to them
+// (multiSelectionCapsule.ts, useShapeCombine.ts).
 
-/** Whether {@link buildUnionSelectedMulti} would produce anything — a boolean
- *  union is offered only when it will work, matching Facet's
- *  `canUnionSelection` gate. The engine's own test is ≥2 closed, non-tiled
- *  shapes (pattern fills resolve through their mask); on top of it a locked
- *  member vetoes, because union CONSUMES its sources and a locked object must
- *  not be spent. */
-export function canUnionSelectedMulti(
+/** Whether the selection is closed shapes a boolean operation can combine —
+ *  what the capsule offers Shape on, and the same answer for all four
+ *  ({@link buildBooleanSelectedMulti}). The engine's own test is ≥2 closed,
+ *  single-look, non-tiled shapes and nothing else selected
+ *  (`canBooleanSelection`; pattern fills of the old kind resolve through
+ *  their mask); on top of it a locked member vetoes, because the operation
+ *  CONSUMES its sources and a locked object must not be spent. */
+export function canBooleanSelectedMulti(
   state: CompositionState,
   ids: readonly string[],
 ): boolean {
   if (ids.length < 2) return false;
   if (ids.some((id) => isItemLocked(state, id))) return false;
-  return canUnionSelection(state, new Set(ids));
+  return canBooleanSelection(state, new Set(ids));
 }
 
-/** Boolean-union the selected closed shapes into ONE region (Facet's Union):
- *  the sources are replaced by the merged region, inserted at the front-most
- *  source's z-slot, and it comes up selected. Pattern-filled sources carry
- *  their fill across — the engine re-creates it on the result when EVERY
- *  source was pattern-filled. Null when the selection can't union. */
+/** Combine the selected closed shapes into ONE region by `op`: the sources
+ *  are replaced by the combined shape, at the back-most source's z-slot and
+ *  in the group they shared, and it comes up selected. It wears the
+ *  front-most source's look — but for Subtract, which is the back-most shape
+ *  with the others cut out of it, and keeps that shape's. Null when the
+ *  selection can't combine, or `op` leaves nothing of it
+ *  ({@link booleanSelectedLeavesNothing}). */
+export function buildBooleanSelectedMulti(
+  state: CompositionState,
+  ids: readonly string[],
+  op: BooleanOp,
+): SessionEntry | null {
+  if (!canBooleanSelectedMulti(state, ids)) return null;
+  const built = buildBooleanEntry(state, new Set(ids), op);
+  return built ? { entry: built.entry, id: built.resultId } : null;
+}
+
+/** Whether `op` leaves nothing of a selection that can combine: shapes
+ *  that do not overlap intersected, a shape cut by a larger one over it.
+ *  What a press that built no entry has to say. */
+export function booleanSelectedLeavesNothing(
+  state: CompositionState,
+  ids: readonly string[],
+  op: BooleanOp,
+): boolean {
+  return canBooleanSelectedMulti(state, ids) && booleanLeavesNothing(state, new Set(ids), op);
+}
+
+/** The union of the family, by the name it had while it was the only one
+ *  ported ({@link canBooleanSelectedMulti}). */
+export const canUnionSelectedMulti = canBooleanSelectedMulti;
+
+/** Boolean-union the selected closed shapes into ONE region
+ *  ({@link buildBooleanSelectedMulti}, `'union'`). */
 export function buildUnionSelectedMulti(
   state: CompositionState,
   ids: readonly string[],
 ): SessionEntry | null {
-  if (!canUnionSelectedMulti(state, ids)) return null;
-  const built = buildUnionEntry(state, new Set(ids));
-  return built ? { entry: built.entry, id: built.resultId } : null;
+  return buildBooleanSelectedMulti(state, ids, 'union');
 }
 
 // ── Merge (flatten) ─────────────────────────────────────────────────

@@ -239,6 +239,15 @@ describe('mergedSVGObject', () => {
     expect(merged.subpaths!.map((s) => [s.color, !!s.fill])).toEqual([[BLUE, true], [RED, false]]);
   });
 
+  it('keeps the front-most source\'s fade: a faded shape does not come out in its full colours', () => {
+    const faded = makeSVG('b', square(5, 5, 10), { fade: 0.4, fadeColor: BLUE });
+    const merged = mergedSVGObject([makeSVG('a', square(0, 0, 10), { fade: 0.9 }), faded], 'm');
+    expect(merged.fade).toBe(0.4);
+    expect(merged.fadeColor).toEqual(BLUE);
+    // …and none where the front-most has none.
+    expect(mergedSVGObject([faded, makeSVG('a', square(0, 0, 10))], 'm').fade).toBeUndefined();
+  });
+
   it('bakes a free rotation, so a twisted source stays twisted', () => {
     // A 90° twist about the box center takes (0,0)→(10,0) to (5,-5)→(5,5).
     const twisted = makeSVG('a', [line([0, 0], [10, 0])], { angleDeg: 90 });
