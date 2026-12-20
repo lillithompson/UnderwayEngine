@@ -4333,7 +4333,7 @@ first, then the pointer bump in each app).
      (CozyJournal's `RigControlsPanel`, `RigSidesCapsule`,
      `ResponseSendModal`, `InstructionsOverlay`; Sol's `LabSheet`,
      `StrainChips`, `PlantGrid`, `CrossbreedSheet`, `RevealOverlay`;
-     DrawBots' `DrawBotsLayer`, `SimSpeedRow`). §4.1's `capsules(session)`
+     DrawBots' `DrawBotsLayer`, `FootSliderRow`). §4.1's `capsules(session)`
      seam covers some of the floating chrome and is still unbuilt; nothing
      covers the rest.
 

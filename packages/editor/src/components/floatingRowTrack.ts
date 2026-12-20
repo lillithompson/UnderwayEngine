@@ -5,7 +5,7 @@
 // it so every control a hand moves between is the same size and sits over
 // the same part of the screen. Here that is the brush's hue row
 // (BrushColorRow); an app with another such row reads this number for it —
-// DrawBots' run Speed row (SimSpeedRow) does.
+// DrawBots' run Speed row (FootSliderRow) does.
 //
 // One number, named once. It was DrawBots' module, where the two rows had
 // had a copy each, "which is how a third would have appeared" — and a third
