@@ -1114,8 +1114,8 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
     // selection itself.
     //
     // The BOOLEAN union (onUnion) is a different operation on a different
-    // thing — closed regions, not objects — and no UI reaches it yet, so
-    // it stays unset here.
+    // thing — closed regions, not objects — and its family's home is the
+    // capsule's Shape sheet (useShapeCombine.ts), so it stays unset here.
     onUngroup: selectedFrameId ? onUngroupFrame : undefined,
     onRotate,
     onMirrorH: () => onMirror('h'),

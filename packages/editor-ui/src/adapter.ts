@@ -1419,8 +1419,10 @@ export interface ObjectPropertiesModel {
    *  single selection Group stays a common-row icon.
    *
    *  `onUnion` is the BOOLEAN union — the region operation whose family is
-   *  union / difference / intersect / exclude. It is not Merge and never
-   *  shares its page; it stays a common-row icon wherever a host supplies it. */
+   *  union / subtract / intersect / exclude. It is not Merge and never
+   *  shares its page; it stays a common-row icon wherever a host supplies
+   *  it. The whole family's home is the multi-selection capsule's Shape
+   *  sheet (the editor package's `useShapeCombine`), not this panel. */
   onGroup?(): void;
   /** Dissolve the selected group. Where it renders depends on the selection:
    *  a frame puts it in its own type options, and a `mode: 'multi'` selection

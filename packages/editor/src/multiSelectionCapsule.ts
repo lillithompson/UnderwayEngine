@@ -10,11 +10,11 @@
 //
 // Order: Group · Merge · Layout · Done — the two that change what the
 // selection IS first (shallowest first: Group binds, Merge flattens), then
-// Layout, the reversible one, which opens the full-screen alignment modal
-// rather than firing outright, and last the one that ends the selection
-// instead of doing anything to it. When the selection already IS one group,
-// Ungroup stands in Group's place — binding a bound selection was a no-op
-// that read as broken, and the way back belongs where the way in was.
+// Layout, the reversible one, which opens the alignment sheet rather than
+// firing outright, and last the one that ends the selection instead of doing
+// anything to it. When the selection already IS one group, Ungroup stands in
+// Group's place — binding a bound selection was a no-op that read as broken,
+// and the way back belongs where the way in was.
 //
 // DONE is the selection's stated exit, and it is here because deselecting
 // had no button at all: the only way out was a tap on empty canvas, and a
@@ -29,9 +29,25 @@
 // Called "Done" rather than "Deselect": the other three segments are things
 // you do to the selection, and the word for stopping is the word the rest of
 // this editor uses for finishing with something.
+//
+// SHAPE stands in Done's place when the selection is closed shapes and
+// nothing else (`canShape`: editorSession's canBooleanSelectedMulti, asked
+// through useShapeCombine): it opens the sheet of the four ways they combine
+// into one — Union, Subtract, Intersect, Exclude
+// (components/ShapeCombineModal). In Done's place and not beside it, because
+// the pill is one row of fixed-width segments that cannot wrap, and four is
+// what the narrowest phone holds (floatingCapsuleSize.ts).
+//
+// But never in a GROUP's: a selection that is one whole group keeps Done,
+// closed shapes or not. The group is the selection Done was made for — it
+// answers for its whole box, so there may be no canvas left to tap — and
+// loose shapes are not: a tap that misses all of them lands on the canvas
+// and puts them down. Ungroup, one seat along, is the way to Shape from
+// there.
 
-/** A capsule segment's key. `layout` opens the modal; the rest fire once. */
-export type MultiCapsuleAction = 'group' | 'ungroup' | 'merge' | 'layout' | 'deselect';
+/** A capsule segment's key. `layout` and `shape` open a sheet; the rest
+ *  fire once. */
+export type MultiCapsuleAction = 'group' | 'ungroup' | 'merge' | 'layout' | 'deselect' | 'shape';
 
 export interface MultiCapsuleOption {
   action: MultiCapsuleAction;
@@ -43,10 +59,12 @@ export interface MultiCapsuleOption {
  *  selection covers exactly one plain group (wholeGroupIdOfSelection);
  *  `canMerge`: the selection can flatten (canMergeSelectedMulti) — an offer
  *  that can't fire reads as broken, so Merge drops out instead of graying.
- *  Done is unconditional: an exit that came and went with the selection's
- *  shape would not be an exit. */
+ *  `canShape`: the selection is closed shapes that can combine
+ *  (canBooleanSelectedMulti), and Shape takes the last seat — unless the
+ *  selection is a group, whose last seat is always Done's: its exit cannot
+ *  come and go with what the group holds. */
 export function multiCapsuleOptions(
-  { isGroup, canMerge }: { isGroup: boolean; canMerge: boolean },
+  { isGroup, canMerge, canShape = false }: { isGroup: boolean; canMerge: boolean; canShape?: boolean },
 ): MultiCapsuleOption[] {
   const out: MultiCapsuleOption[] = [
     isGroup
@@ -55,6 +73,6 @@ export function multiCapsuleOptions(
   ];
   if (canMerge) out.push({ action: 'merge', label: 'Merge' });
   out.push({ action: 'layout', label: 'Layout' });
-  out.push({ action: 'deselect', label: 'Done' });
+  out.push(canShape && !isGroup ? { action: 'shape', label: 'Shape' } : { action: 'deselect', label: 'Done' });
   return out;
 }

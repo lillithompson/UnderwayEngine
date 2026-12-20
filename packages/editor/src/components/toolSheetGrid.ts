@@ -1,6 +1,6 @@
 // The tool sheets' grid, as numbers: how wide a cell is, how big the glyph
-// in it is, and where the rows break. Blend, Shapes, Symmetry and Layout
-// are one kind of sheet (ToolGridSheet), so the sizing they share lives
+// in it is, and where the rows break. Blend, Shapes, Symmetry, Layout and
+// Shape are one kind of sheet (ToolGridSheet), so the sizing they share lives
 // here once rather than as a constant block at the top of each — four
 // copies of one formula is how one sheet's buttons came out a third bigger
 // than its neighbour's. No sheet passes a cap or a ratio of its own: the

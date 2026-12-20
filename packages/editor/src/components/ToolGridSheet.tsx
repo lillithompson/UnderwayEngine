@@ -6,9 +6,10 @@ import { toolSheetCellSize, toolSheetGlyphSize, toolSheetRows } from './toolShee
 
 // The tool menus' shared sheet: a grid of square cells, glyph over a small
 // label, rising from the bottom over the canvas (ToolPopover). Blend,
-// Shapes, Symmetry and Layout are all this — the same thing with a
-// different table in it — and each used to carry its own copy of the
-// grid, the cell and the cell's styles, which is how they drifted
+// Shapes, Symmetry, Layout and the multi-selection's Shape are all this —
+// the same thing with a different table in it — and the first four each
+// used to carry their own copy of the grid, the cell and the cell's
+// styles, which is how they drifted
 // (Symmetry's cells a third bigger than Shapes', Layout under a heading
 // and section labels the others never had). The table is the caller's;
 // everything about how it is drawn is here.

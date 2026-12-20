@@ -1,6 +1,7 @@
 import { multiCapsuleOptions } from '../multiSelectionCapsule';
 
-// The multi-selection's floating capsule: Group · Merge · Layout · Done.
+// The multi-selection's floating capsule: Group · Merge · Layout · Done,
+// or Shape in Done's seat over closed shapes.
 // Byte-identical in all three apps before stage 6.5a of
 // docs/shared-editor.md.
 
@@ -33,13 +34,37 @@ describe('multiCapsuleOptions — the segments, and their order', () => {
       .toEqual(['ungroup', 'layout', 'deselect']);
   });
 
-  it('Done is unconditional, and last', () => {
+  it('Done is last, whatever the selection, until Shape is offered', () => {
     for (const isGroup of [false, true]) {
       for (const canMerge of [false, true]) {
         const k = keys({ isGroup, canMerge });
         expect(k[k.length - 1]).toBe('deselect');
         expect(k.filter((x) => x === 'deselect')).toHaveLength(1);
+        // An app that never says `canShape` is never offered it.
+        expect(k).not.toContain('shape');
       }
+    }
+  });
+
+  it('Shape takes Done’s seat over closed shapes and nothing else', () => {
+    expect(keys({ isGroup: false, canMerge: true, canShape: true }))
+      .toEqual(['group', 'merge', 'layout', 'shape']);
+    expect(labels({ isGroup: false, canMerge: true, canShape: true }))
+      .toEqual(['Group', 'Merge', 'Layout', 'Shape']);
+    // In its seat, not beside it: four segments is what the pill holds.
+    expect(keys({ isGroup: false, canMerge: true, canShape: true }))
+      .toHaveLength(keys({ isGroup: false, canMerge: true }).length);
+    expect(keys({ isGroup: false, canMerge: false, canShape: true }))
+      .toEqual(['group', 'layout', 'shape']);
+  });
+
+  it('a whole group keeps Done, closed shapes or not: its exit never comes and goes', () => {
+    // A group answers for its whole box, so there may be no canvas left to
+    // tap; loose shapes are put down by a tap that misses them.
+    for (const canMerge of [false, true]) {
+      const k = keys({ isGroup: true, canMerge, canShape: true });
+      expect(k[k.length - 1]).toBe('deselect');
+      expect(k).not.toContain('shape');
     }
   });
 
@@ -52,8 +77,10 @@ describe('multiCapsuleOptions — the segments, and their order', () => {
   it('every segment’s label is one word — it is the accessibility name too', () => {
     for (const isGroup of [false, true]) {
       for (const canMerge of [false, true]) {
-        for (const label of labels({ isGroup, canMerge })) {
-          expect(label).toMatch(/^[A-Z][a-z]+$/);
+        for (const canShape of [false, true]) {
+          for (const label of labels({ isGroup, canMerge, canShape })) {
+            expect(label).toMatch(/^[A-Z][a-z]+$/);
+          }
         }
       }
     }

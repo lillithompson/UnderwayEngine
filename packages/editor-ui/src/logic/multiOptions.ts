@@ -10,9 +10,11 @@
 // mixed selection has this page and no type page at all.
 //
 // Merge is the structural flatten (N objects → 1 object), NOT a boolean shape
-// operation. Union / difference / intersect / exclude belong to closed regions
-// and are a separate family with a separate home (`onUnion` in the adapter, the
-// engine's compositionGeometricUnion); nothing here should blur the two.
+// operation. Union / subtract / intersect / exclude belong to closed regions
+// and are a separate family with a separate home (the multi-selection
+// capsule's Shape sheet in the editor package, over the engine's
+// compositionGeometricUnion; `onUnion` in the adapter is the one of them this
+// panel can show); nothing here should blur the two.
 
 /** The selection-level actions, keyed the way the panel keys its options. */
 export type MultiAction = 'layout' | 'group' | 'merge';

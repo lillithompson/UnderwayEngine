@@ -458,6 +458,53 @@ one undo step.
   told of a change alone: what it shows has to stand through the shell's
   other renders.
 
+The fifth is the **Shape sheet**: the four ways closed shapes combine into
+one, Union, Subtract, Intersect and Exclude, from the multi-selection's
+capsule.
+
+· **The geometry** is the engine's (`outlineUnion.ts` in `packages/engine`):
+  `booleanRegionContours(shapes, op)` cuts every outline where the outlines
+  cross, keeps the pieces with the wanted region on one side only, and
+  chains them into loops, outer edges first and holes after. Arcs stay
+  arcs. It gives `[]` where nothing is left and null where the pieces do
+  not close. `unionRegionContours`, Merge's and Offset's, is the same walk
+  over one bag of loops.
+· **The step on a page** is `compositionGeometricUnion.ts`:
+  `buildBooleanEntry(state, ids, op)` replaces the selected shapes with one,
+  as a single `replaceScene` op. Subtract cuts the shape at the BACK by the
+  ones in front and keeps its look; the other three wear the front shape's
+  (`spentSourceLook`, which Merge hands on too). The one shape stands at the
+  back-most source's place in the paint order, in the group the sources
+  shared if it still stands. `isBooleanShape` says what a closed shape is
+  for it (not an open line, a shape in colour parts, a repeat tile or a
+  group's mask), and a selection qualifies only if every id in it is one.
+  A turned or sheared shape is cut where it is drawn, so the result carries
+  no turn of its own.
+· **The session's half** is `canBooleanSelectedMulti`,
+  `buildBooleanSelectedMulti` and `booleanSelectedLeavesNothing` in
+  `editorSession.ts`: the engine's test, and a locked member vetoes.
+· **The capsule** (`multiSelectionCapsule.ts`): `multiCapsuleOptions` takes
+  `canShape`, and Shape then stands in Done's seat. A selection that is one
+  whole group keeps Done whatever it holds, because a group answers for its
+  whole box and Done is its one sure exit.
+· **The sheet** is `components/ShapeCombineModal.tsx` over `ToolGridSheet`,
+  filled from `components/shapeCombineMeta.ts`: the engine's `BOOLEAN_OPS`
+  in order, each with its word, what it says when nothing would be left,
+  and a picture that is the engine's own cut of two circles.
+· **The shell's half** is the hook `useShapeCombine`: `canShape`, the
+  sheet's open flag and the press, which is one undo step and closes the
+  sheet. A press that makes nothing says why through the shell's notice and
+  leaves the sheet up. `spends` is the host's say over a selection the
+  engine would take: a shell returns false for one that holds a thing its
+  page must not see replaced. A shell that does not call the hook has no
+  Shape segment. DrawBots is the one that does.
+· **What it costs**: `canShape` is asked once per selection and per edit,
+  and reads each selected outline once. A press is one cut, never per
+  frame. Measured in node on a Mac: 1 ms for two shapes of 64 sides each,
+  10 ms for two of 500, 85 ms for two of 2,000 (a long pencil outline), and
+  35 ms for a hundred shapes of 32 sides. Each piece is read against every
+  shape whose box holds it, so the time grows faster than the sides do.
+
 `EditorShell.tsx` itself is still each app's, and is most of what is left of
 the consolidation: §4.2 item 6 says what remains of it and §4.3 how it is
 being sliced.
