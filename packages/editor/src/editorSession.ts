@@ -7141,13 +7141,16 @@ export function buildToggleHostItemLock<TDoc>(hostDoc: TDoc, id: string, next?: 
   return withHostChange(null, hostDoc, items.setLocked(hostDoc, new Set([id]), value));
 }
 
-// ── Group / Union (multi-selection) ─────────────────────────────────
-// The two STRUCTURAL actions a multi-selection offers, ported from Facet's
-// object-properties panel. They are the pair because they answer the same
-// wish at two depths: Group keeps the members and binds them, Union spends
-// them and returns one shape.
+// ── Group / Shape (multi-selection) ─────────────────────────────────
+// The STRUCTURAL actions a multi-selection offers: Group, ported from
+// Facet's object-properties panel with Union, and since then Merge
+// ("Merge (flatten)" below) and Union's three siblings, the four of the
+// capsule's Shape sheet ("Boolean shape operations" below). They answer the
+// same wish at three depths: Group keeps the members and binds them, Merge
+// makes them one object and resolves nothing, a Shape operation spends them
+// and returns one shape.
 //
-// Both check locks themselves. `opTargetIds` reports no target for
+// All of them check locks themselves. `opTargetIds` reports no target for
 // `groupFigures` / `unionObjects` / `replaceScene` (there is no single node
 // they mutate), so the commit-time lock guard cannot see these entries — the
 // check has to live in the builder, which is the convention the guard's own

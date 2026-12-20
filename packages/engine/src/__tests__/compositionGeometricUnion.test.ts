@@ -17,7 +17,7 @@ import {
 import { isClosedPath, computeSignedArea, chainSegmentsLoops, computeCircleSegments, arcAngles } from '../compositionArcMath';
 import { arcBoundingBox } from '../compositionArcHitTest';
 import {
-  canUnion, buildUnionFromSources, buildBooleanEntry, canBooleanSelection, booleanLeavesNothing, isBooleanShape,
+  canUnion, buildBooleanEntry, canBooleanSelection, booleanLeavesNothing, isBooleanShape,
   BOOLEAN_OPS, type BooleanOp,
 } from '../compositionGeometricUnion';
 
@@ -80,18 +80,13 @@ describe('canUnion', () => {
   });
 });
 
-describe('buildUnionFromSources', () => {
+describe('buildBooleanEntry: Union', () => {
   it('merges two overlapping squares into one closed loop', () => {
     const a = makeSVG('a', squareCW(0, 0, 10));
     const b = makeSVG('b', squareCW(5, 5, 10));
     const state = makeState([a, b], ['a', 'b']);
 
-    const entry = buildUnionFromSources(state, [a, b], [0, 1])!;
-    expect(entry).not.toBeNull();
-    const op = entry[0] as Extract<typeof entry[0], { op: 'unionObjects' }>;
-    expect(op.op).toBe('unionObjects');
-
-    const out = op.result.segments;
+    const out = combined(state, 'union').result.segments;
     expect(isClosedPath(out)).toBe(true);
     expect(chainSegmentsLoops(out)).toHaveLength(1);
     expect(computeSignedArea(out)).toBeCloseTo(100 + 100 - 25, 6); // overlap [5,10]² = 25
@@ -103,8 +98,7 @@ describe('buildUnionFromSources', () => {
     const b = makeSVG('b', squareCW(5, 5, 10));
     const state = makeState([accw, b], ['a', 'b']);
 
-    const entry = buildUnionFromSources(state, [accw, b], [0, 1])!;
-    const out = entry[0].op === 'unionObjects' ? entry[0].result.segments : [];
+    const out = combined(state, 'union').result.segments;
     expect(isClosedPath(out)).toBe(true);
     expect(chainSegmentsLoops(out)).toHaveLength(1);
     expect(computeSignedArea(out)).toBeGreaterThan(0); // clean CW union
@@ -115,8 +109,7 @@ describe('buildUnionFromSources', () => {
     const c = makeSVG('c', squareCW(20, 0, 10));
     const state = makeState([a, c], ['a', 'c']);
 
-    const entry = buildUnionFromSources(state, [a, c], [0, 1])!;
-    const out = entry[0].op === 'unionObjects' ? entry[0].result.segments : [];
+    const out = combined(state, 'union').result.segments;
     expect(isClosedPath(out)).toBe(true);
     expect(chainSegmentsLoops(out)).toHaveLength(2);
     expect(computeSignedArea(out)).toBeCloseTo(200, 6);
@@ -131,9 +124,7 @@ describe('buildUnionFromSources', () => {
     const cB = circleSVG('b', 24, 18.75, 12);   // center (24,18.75) r12
     const state = makeState([cA, cB], ['a', 'b']);
 
-    const entry = buildUnionFromSources(state, [cA, cB], [0, 1])!;
-    const result = entry[0].op === 'unionObjects' ? entry[0].result : null;
-    const r = result!;
+    const r = combined(state, 'union').result;
     // True union extent: A top y≈2.75, B bottom y≈30.75, A left x≈0, B right x≈36.
     expect(r.cellY).toBeLessThan(3);                       // reaches A's top
     expect(r.cellY + r.cellHeight).toBeGreaterThan(30);    // reaches B's bottom
@@ -151,11 +142,10 @@ describe('buildUnionFromSources', () => {
     // sceneOrder is back-to-front, so 'b' (later) is the top-most.
     const state = makeState([a, b], ['a', 'b']);
 
-    const entry = buildUnionFromSources(state, [a, b], [0, 1])!;
-    const result = entry[0].op === 'unionObjects' ? entry[0].result : null;
-    expect(result!.color).toEqual(blue);
-    expect(result!.fillColor).toEqual(blue);
-    expect(result!.fillOpacity).toBe(0.5);
+    const { result } = combined(state, 'union');
+    expect(result.color).toEqual(blue);
+    expect(result.fillColor).toEqual(blue);
+    expect(result.fillOpacity).toBe(0.5);
   });
 });
 
@@ -299,8 +289,18 @@ describe('unionObjects reducer round-trip', () => {
     const a = makeSVG('a', squareCW(0, 0, 10));
     const b = makeSVG('b', squareCW(5, 5, 10));
     const state = makeState([a, b], ['a', 'b']);
-    const entry: CompUndoEntry = buildUnionFromSources(state, [a, b], [0, 1])!;
-    const resultId = (entry[0] as Extract<typeof entry[0], { op: 'unionObjects' }>).result.id;
+    // No builder makes this op any more (a Union is `buildBooleanEntry`'s
+    // `replaceScene`); the reducer still applies and reverts one, so it is
+    // written out here.
+    const resultId = 'svg_union';
+    const entry: CompUndoEntry = [{
+      op: 'unionObjects',
+      sourceSVGs: [a, b],
+      sourceSVGIndices: [0, 1],
+      result: makeSVG(resultId, combined(state, 'union').result.segments),
+      resultInsertIndex: 0,
+      oldSceneOrder: state.sceneOrder.slice(),
+    }];
 
     const applied = applyCompOps(state, entry);
     expect(applied.svgObjects.map(s => s.id)).toEqual([resultId]);
@@ -363,20 +363,14 @@ describe('union bounding box surrounds every produced edge', () => {
   it.each(configs)('two circles dx=%i dy=%i r2=%i', (dx, dy, br) => {
     const a = circleSVG('a', 0, 0, 10);
     const b = circleSVG('b', dx, dy, br);
-    const entry = buildUnionFromSources(makeState([a, b], ['a', 'b']), [a, b], [0, 1]);
-    expect(entry).not.toBeNull();
-    const segs = entry![0].op === 'unionObjects' ? entry![0].result.segments : [];
-    assertBboxContainsAllEdges(segs);
+    assertBboxContainsAllEdges(combined(makeState([a, b], ['a', 'b']), 'union').result.segments);
   });
 
   it('three overlapping circles', () => {
     const a = circleSVG('a', 0, 0, 10);
     const b = circleSVG('b', 14, 3, 9);
     const c = circleSVG('c', 7, 12, 8);
-    const entry = buildUnionFromSources(makeState([a, b, c], ['a', 'b', 'c']), [a, b, c], [0, 1, 2]);
-    expect(entry).not.toBeNull();
-    const segs = entry![0].op === 'unionObjects' ? entry![0].result.segments : [];
-    assertBboxContainsAllEdges(segs);
+    assertBboxContainsAllEdges(combined(makeState([a, b, c], ['a', 'b', 'c']), 'union').result.segments);
   });
 });
 

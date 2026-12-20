@@ -169,31 +169,6 @@ const RESULT_SUFFIX: Record<BooleanOp, string> = {
 };
 
 /**
- * Build the undo entry that replaces `sourceSVGs` with their geometric union.
- * Returns null if the inputs can't be unioned or the result is empty.
- * The result inherits stroke color + fill from the top-most source.
- *
- * SVG-only fast path (no pattern fills): a single `unionObjects` op.
- */
-export function buildUnionFromSources(
-  state: CompositionState,
-  sourceSVGs: SVGObject[],
-  sourceSVGIndices: number[],
-): CompUndoEntry | null {
-  const geom = computeBooleanGeometry(state, sourceSVGs, 'union');
-  if (!geom || geom === 'empty') return null;
-  const result = buildResultShape(geom, RESULT_SUFFIX.union);
-  return [{
-    op: 'unionObjects',
-    sourceSVGs,
-    sourceSVGIndices,
-    result,
-    resultInsertIndex: sourceSVGIndices[0] ?? 0,
-    oldSceneOrder: state.sceneOrder.slice(),
-  }];
-}
-
-/**
  * The closed shapes a selection resolves to, plus the pattern-fill
  * bookkeeping needed to rebuild/dissolve fills. A pattern fill of the old
  * kind selects as a group (mask + tiled figure), so the tiled figures are
