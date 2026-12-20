@@ -1,4 +1,4 @@
-import type { BorderEffect, Paint, PatternSymmetry, RGBColor, TextStyle } from '@/engine/types';
+import type { BorderEffect, GridKind, Paint, PatternSymmetry, RGBColor, TextStyle } from '@/engine/types';
 import type { ArcToolMode, ArrangeMode, LineToolMode } from '../toolIds';
 import type { RegionMarker } from '../regionChromeScreen';
 import type { DoneRefusal, MarkScene, TemplateBaseline } from './edited';
@@ -175,6 +175,12 @@ export interface CommonEditorConfig {
      *  MIN_FORMAT_GRID_LEVEL (see web/editor/gridLevel.ts). Reimagine sets
      *  −5 so a squiggle can be extended at up to 1/32-cell detail. */
     minGridLevel?: number;
+    /** The kinds of grid the format's pages may be on (the engine's
+     *  `GridKind`), in the order the grid-snap capsule, held, shows them.
+     *  Absent, a page is on squares and nothing offers another, which is
+     *  every format but the ones that name some here. A page keeps the kind
+     *  it was left on (`CompositionState.gridKind`, saved with its meta). */
+    gridKinds?: readonly GridKind[];
     /** The page OPENS with Grid Snap on. Session-scoped, never persisted:
      *  the snap capsule still changes it (and persists that, app-globally)
      *  the moment the user taps it — but the next open of this format is

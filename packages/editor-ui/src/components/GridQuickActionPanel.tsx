@@ -1,10 +1,11 @@
-import React from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { GridViewModel } from '../adapter';
 import { CapsuleButton } from './CapsuleButton';
+import { GridKindPill } from './GridKindPill';
 import { SideColumn } from './SideColumn';
 import {
-  CAPSULE_BG, CAPSULE_EDGE_MARGIN, HEADER_HEIGHT, HEADER_INK, STATE_ACTIVE, WHITE_40, WHITE_60,
+  CAPSULE_BG, CAPSULE_EDGE_MARGIN, CAPSULE_SIZE, HEADER_HEIGHT, HEADER_INK, STATE_ACTIVE, WHITE_40, WHITE_60,
 } from '../theme';
 
 // Facet's GridQuickActionPanel: a left-edge column of 44px round capsules
@@ -18,6 +19,12 @@ import {
 // Facet's snap grid is unbounded, so this component applies no clamp — the app
 // bounds the level inside its onSetGridLevel handler if it wants to.
 //
+// The magnet, HELD, offers the kinds of grid the page's format has
+// (model.gridKinds: squares, triangles), as a pill beside it, outside the
+// column's layout so the column does not move. A pick closes it, and so does
+// a press of the magnet, which is still the snap's. With one kind or none on
+// offer there is nothing to choose, and a hold is the press it always was.
+//
 // Facet's gear (a view-settings sheet) is deliberately absent: CozyJournal's
 // view preferences are app-wide and live on its native settings screen, so
 // there is nothing page-local left for a sheet to hold.
@@ -27,21 +34,35 @@ export function GridQuickActionPanel({ model, clearBottom }: {
   /** What stands at the foot of the canvas, to stay clear of (SideColumn). */
   clearBottom?: number;
 }) {
-  const { onSetGridLevel, onToggleGridSnap } = model;
+  const { onSetGridLevel, onToggleGridSnap, onSetGridKind } = model;
   const level = model.gridLevel ?? 0;
   const snapOn = model.gridSnap === true;
+  const kinds = onSetGridKind && model.gridKinds && model.gridKinds.length > 1 ? model.gridKinds : null;
+  const [offering, setOffering] = useState(false);
   return (
     <SideColumn style={styles.stack} clearBottom={clearBottom}>
       {onToggleGridSnap ? (
-        <CapsuleButton
-          label={snapOn ? 'Turn grid snap off' : 'Turn grid snap on'}
-          icon="magnet"
-          iconSize={20}
-          backgroundColor={snapOn ? STATE_ACTIVE : CAPSULE_BG}
-          iconColor={snapOn ? HEADER_INK : WHITE_60}
-          borderColor={snapOn ? HEADER_INK : WHITE_40}
-          onPress={onToggleGridSnap}
-        />
+        <View>
+          <CapsuleButton
+            label={snapOn ? 'Turn grid snap off' : 'Turn grid snap on'}
+            icon="magnet"
+            iconSize={20}
+            backgroundColor={snapOn ? STATE_ACTIVE : CAPSULE_BG}
+            iconColor={snapOn ? HEADER_INK : WHITE_60}
+            borderColor={snapOn ? HEADER_INK : WHITE_40}
+            onPress={() => { setOffering(false); onToggleGridSnap(); }}
+            onLongPress={kinds ? () => setOffering((on) => !on) : undefined}
+          />
+          {kinds && offering ? (
+            <View style={styles.kinds}>
+              <GridKindPill
+                kinds={kinds}
+                current={model.gridKind ?? 'squares'}
+                onPick={(kind) => { setOffering(false); onSetGridKind?.(kind); }}
+              />
+            </View>
+          ) : null}
+        </View>
       ) : null}
       {onSetGridLevel ? (
         <>
@@ -68,5 +89,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     zIndex: 100,
+  },
+  /** Beside the magnet, level with it, and out of the column's layout. */
+  kinds: {
+    position: 'absolute',
+    left: CAPSULE_SIZE + 8,
+    top: 0,
+    height: CAPSULE_SIZE,
+    justifyContent: 'center',
   },
 });

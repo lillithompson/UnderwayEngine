@@ -1,6 +1,6 @@
 import storage from './storage';
 import { bakeStoredFades } from './fadeBake';
-import { Layer, CellState, GridLevel, LAYER_PX, CompositionEntry, CompositionState, CompositionFigure, Camera, FileConfig, CanvasPaintIsland, ClipBox, GroupNode, SVGObject, SVGSubpath, ImageObject, ImagePaintOverlay, BlendMode, PaintObject, PatternObject, PatternSymmetry, PathSegment, RGBColor, SVGDesignTemplate, TextObject, Paint, makeViewport, initDirtyRects, markFullDirty, hideHeavyLayerFields } from './types';
+import { Layer, CellState, GridLevel, LAYER_PX, CompositionEntry, CompositionState, CompositionFigure, Camera, FileConfig, GridKind, CanvasPaintIsland, ClipBox, GroupNode, SVGObject, SVGSubpath, ImageObject, ImagePaintOverlay, BlendMode, PaintObject, PatternObject, PatternSymmetry, PathSegment, RGBColor, SVGDesignTemplate, TextObject, Paint, makeViewport, initDirtyRects, markFullDirty, hideHeavyLayerFields } from './types';
 import { normalizeCanvasPaintIslands, paintTilesContentRect } from './canvasPaint';
 import { mintPaintObjectId } from './paintObject';
 import { createCellGrid, rebuildPixelData } from './cells';
@@ -296,6 +296,9 @@ interface CompMeta {
   camera: Camera;
   /** Composition snap grid level — unbounded integer. */
   gridLevel?: number;
+  /** The snap grid's lattice. Written only for a page of triangles: absent
+   *  is squares, so a page of squares saves the meta it always did. */
+  gridKind?: GridKind;
   strokeScale?: number;
   gridIntensity?: number;
   /** Canvas-level painting symmetry + the frame it mirrors within (world
@@ -768,6 +771,8 @@ async function writeCompositionState(
     // a placeholder; the editor reframes content when the viewport is set.
     camera: normalized.scale === 1 && normalized.k === 0 ? state.camera : { offsetX: 0, offsetY: 0, zoom: 1 },
     gridLevel: normalized.gridLevel,
+    // JSON drops an undefined field, so squares writes none.
+    gridKind: state.gridKind === 'triangles' ? 'triangles' : undefined,
     strokeScale: normalized.strokeScale,
     gridIntensity: state.gridIntensity,
     // Canvas symmetry rides the meta like gridLevel: view-adjacent state,
@@ -955,6 +960,8 @@ export async function loadCompositionState(
     // canonical), keep the stored camera.
     camera: r.scale === 1 && r.k === 0 ? parsed.camera : { offsetX: 0, offsetY: 0, zoom: 1 },
     gridLevel: r.gridLevel,
+    // Anything but the one kind there is besides squares reads as squares.
+    gridKind: parsed.gridKind === 'triangles' ? 'triangles' : undefined,
     strokeScale: r.strokeScale,
     gridIntensity: parsed.gridIntensity ?? 0.5,
     // The symmetry frame is page coordinates: a normalization rescale

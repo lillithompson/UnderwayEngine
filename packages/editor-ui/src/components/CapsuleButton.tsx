@@ -21,11 +21,14 @@ interface CapsuleButtonProps {
   backgroundColor?: string;
   enabled?: boolean;
   onPress: () => void;
+  /** A hold on the capsule, for one that has more to offer than its press
+   *  (the grid-snap capsule's kinds of grid). Absent, a hold is a press. */
+  onLongPress?: () => void;
 }
 
 export function CapsuleButton({
   label, icon, iconSize, iconColor, borderColor,
-  backgroundColor = CAPSULE_BG, enabled = true, onPress,
+  backgroundColor = CAPSULE_BG, enabled = true, onPress, onLongPress,
 }: CapsuleButtonProps) {
   return (
     <Pressable
@@ -34,6 +37,7 @@ export function CapsuleButton({
       accessibilityState={{ disabled: !enabled }}
       disabled={!enabled}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={[styles.button, { backgroundColor, borderColor, opacity: enabled ? 1 : 0.4 }]}
     >
       <MaterialCommunityIcons name={icon as MCIName} size={iconSize} color={iconColor} />

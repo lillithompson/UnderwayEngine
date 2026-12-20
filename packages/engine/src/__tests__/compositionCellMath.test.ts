@@ -4,6 +4,8 @@ import {
   snapCellToCompGrid,
   pickFigureGridLevel,
   computeMoveSnapDelta,
+  snapCellToTriGrid,
+  TRI_ROW,
 } from '../compositionCellMath';
 import { CELL_COUNTS, GridLevel } from '../types';
 
@@ -491,5 +493,58 @@ describe('computeMoveSnapDelta', () => {
       const b = computeMoveSnapDelta(bbox, 3.72, 5, -0.03, 1.25, 8, 8, 0, 1);
       expect(a.dx).toBe(b.dx);
     });
+  });
+});
+
+describe('snapCellToTriGrid: the nearest point of a lattice of triangles', () => {
+  /** Lattice point (i, j) at a step: row j is half a side over a row, and TRI_ROW of a side down. */
+  const at = (i: number, j: number, step = 1) => ({ x: (i + j / 2) * step, y: j * TRI_ROW * step });
+  const close = (got: { x: number; y: number }, want: { x: number; y: number }) => {
+    expect(got.x).toBeCloseTo(want.x, 12);
+    expect(got.y).toBeCloseTo(want.y, 12);
+  };
+
+  it('a row is √3/2 of a side below the last', () => {
+    expect(TRI_ROW).toBeCloseTo(Math.sqrt(3) / 2, 15);
+  });
+
+  it('leaves a lattice point where it is, at any level', () => {
+    for (const level of [-2, 0, 1, 3]) {
+      const step = Math.pow(2, level);
+      for (const [i, j] of [[0, 0], [3, 0], [-2, 1], [1, -3], [5, 4]]) {
+        close(snapCellToTriGrid(at(i, j, step).x, at(i, j, step).y, level), at(i, j, step));
+      }
+    }
+  });
+
+  it('takes a point to the corner of its triangle it is nearest', () => {
+    // The triangle (0,0), (1,0), (0.5, TRI_ROW), and a point near each corner.
+    close(snapCellToTriGrid(0.2, 0.1, 0), at(0, 0));
+    close(snapCellToTriGrid(0.8, 0.1, 0), at(1, 0));
+    close(snapCellToTriGrid(0.5, 0.7, 0), at(0, 1));
+    // Just under a row, but nearer the row above's point than either below.
+    close(snapCellToTriGrid(0.5, 0.45, 0), at(0, 1));
+    close(snapCellToTriGrid(0.05, 0.45, 0), at(0, 0));
+  });
+
+  it('is never further than a triangle’s middle is from its corners', () => {
+    // 1/√3 of a side, and the nearest of every lattice point around.
+    const reach = 1 / Math.sqrt(3) + 1e-9;
+    for (let n = 0; n < 400; n++) {
+      const x = ((n * 37) % 101) / 10 - 5;
+      const y = ((n * 53) % 97) / 10 - 5;
+      const got = snapCellToTriGrid(x, y, 0);
+      const d = Math.hypot(got.x - x, got.y - y);
+      expect(d).toBeLessThanOrEqual(reach);
+      let best = Infinity;
+      for (let j = -8; j <= 8; j++) for (let i = -12; i <= 12; i++) best = Math.min(best, Math.hypot(at(i, j).x - x, at(i, j).y - y));
+      expect(d).toBeCloseTo(best, 9);
+    }
+  });
+
+  it('gives a plain zero and never a negative one', () => {
+    const got = snapCellToTriGrid(-0.01, -0.01, 0);
+    expect(Object.is(got.x, 0)).toBe(true);
+    expect(Object.is(got.y, 0)).toBe(true);
   });
 });

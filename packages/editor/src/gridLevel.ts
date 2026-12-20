@@ -1,4 +1,4 @@
-import type { CompositionState, PatternObject } from '@/engine/types';
+import type { CompositionState, GridKind, PatternObject } from '@/engine/types';
 import { findItem } from '@/engine/compositionOps';
 import type { CommonEditorConfig } from './formats/editorConfig';
 import { nodeIdNamed } from './editorSession';
@@ -59,4 +59,19 @@ export function openingGridLevel(
   const own = ref?.kind === 'pattern' ? tileGridLevelOf(ref.item as PatternObject) : null;
   const level = own ?? config.canvas.gridLevel;
   return level == null ? state.gridLevel : clampGridLevel(level, config.canvas.minGridLevel);
+}
+
+/** The page's state on another KIND of grid (the grid-snap capsule, held),
+ *  or null where there is nothing to do: the format does not offer the kind
+ *  (`canvas.gridKinds`), or the page is on it. View state, as the level is:
+ *  the host sets it with no undo step. Squares are the absent field, so a
+ *  page turned back to them saves what it saved before it was ever turned. */
+export function stateOnGridKind(
+  state: CompositionState,
+  kind: GridKind,
+  offered: readonly GridKind[] | undefined,
+): CompositionState | null {
+  if (!offered?.includes(kind)) return null;
+  if ((state.gridKind ?? 'squares') === kind) return null;
+  return { ...state, gridKind: kind === 'squares' ? undefined : kind };
 }

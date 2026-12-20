@@ -44,6 +44,9 @@ const stateAt = (zoom: number, offsetX: number): CompositionState => ({
   gridIntensity: 0.5,
 } as unknown as CompositionState);
 
+const trianglesAt = (zoom: number, offsetX: number): CompositionState =>
+  ({ ...stateAt(zoom, offsetX), gridKind: 'triangles' } as CompositionState);
+
 const named = (calls: Call[], name: string) => calls.filter((c) => c.name === name);
 
 describe('the grid renderer’s locations', () => {
@@ -115,5 +118,56 @@ describe('the grid renderer’s locations', () => {
     const afterCtor = src.slice(render);
     expect(afterCtor).not.toContain('getUniformLocation');
     expect(afterCtor).not.toContain('getAttribLocation');
+  });
+});
+
+describe('a grid of triangles', () => {
+  const UNIFORMS = ['u_aspect', 'u_cellCount', 'u_gridIntensity', 'u_offset', 'u_resolution', 'u_zoom'];
+
+  test('a page of squares never links its program', () => {
+    const { gl, calls } = fakeGl();
+    const renderer = new CompositionRenderer(gl);
+    for (let i = 0; i < 3; i++) renderer.render(stateAt(1, i));
+    expect(named(calls, 'linkProgram')).toHaveLength(1);
+    expect(named(calls, 'shaderSource').map((c) => c.args[1])).not.toContainEqual(expect.stringContaining('vec3 across'));
+  });
+
+  test('its program is linked the first time it is drawn, its locations read once then', () => {
+    const { gl, calls } = fakeGl();
+    const renderer = new CompositionRenderer(gl);
+    calls.length = 0;
+    renderer.render(trianglesAt(1, 0));
+    expect(named(calls, 'linkProgram')).toHaveLength(1);
+    expect(named(calls, 'shaderSource').map((c) => c.args[1])).toContainEqual(expect.stringContaining('vec3 across'));
+    expect(named(calls, 'getUniformLocation').map((c) => c.args[1]).sort()).toEqual(UNIFORMS);
+    expect(named(calls, 'drawArrays')).toHaveLength(1);
+
+    calls.length = 0;
+    for (let i = 0; i < 4; i++) renderer.render(trianglesAt(1 + i * 0.25, i * 10));
+    expect(named(calls, 'linkProgram')).toHaveLength(0);
+    expect(named(calls, 'getUniformLocation')).toHaveLength(0);
+    expect(named(calls, 'getAttribLocation')).toHaveLength(0);
+    expect(named(calls, 'drawArrays')).toHaveLength(4);
+  });
+
+  test('a page turned back to squares draws with the squares’ program again', () => {
+    const { gl, calls } = fakeGl();
+    const renderer = new CompositionRenderer(gl);
+    renderer.render(trianglesAt(1, 0));
+    calls.length = 0;
+    renderer.render(stateAt(1, 0));
+    renderer.render(trianglesAt(1, 0));
+    const used = named(calls, 'useProgram').map((c) => c.args[0]);
+    expect(used).toHaveLength(2);
+    expect(named(calls, 'linkProgram')).toHaveLength(0);
+  });
+
+  test('both programs go when the renderer does', () => {
+    const { gl, calls } = fakeGl();
+    const renderer = new CompositionRenderer(gl);
+    renderer.render(trianglesAt(1, 0));
+    calls.length = 0;
+    renderer.dispose();
+    expect(named(calls, 'deleteProgram')).toHaveLength(2);
   });
 });

@@ -7,7 +7,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { CAPSULE_BG, HEADER_INK, STATE_ACTIVE, WHITE_40, WHITE_60 } from '@/editor-ui/theme';
-import type { GridViewModel } from '@/editor-ui/adapter';
+import type { GridKindName, GridViewModel } from '@/editor-ui/adapter';
+import type { GridKind } from '@/engine/types';
 
 const SRC = readFileSync(
   join(__dirname, '..', 'components', 'GridQuickActionPanel.tsx'),
@@ -133,5 +134,54 @@ describe('GridViewModel', () => {
     };
     full.onToggleGridSnap?.();
     expect(on).toBe(true);
+  });
+});
+
+describe('the kinds of grid, offered by a hold on the magnet', () => {
+  const component = (name: string) => readFileSync(join(__dirname, '..', 'components', name), 'utf8');
+  const PILL = component('GridKindPill.tsx');
+  const BTN = component('CapsuleButton.tsx');
+
+  it('names the engine’s kinds and no others', () => {
+    // Assignable both ways, or this does not compile (`npm run typecheck`).
+    const fromEngine: GridKindName[] = ['squares', 'triangles'] satisfies GridKind[];
+    const toEngine: GridKind[] = fromEngine;
+    expect(toEngine).toEqual(['squares', 'triangles']);
+    expect(PILL).toContain("squares: { label: 'Squares', icon: 'square-outline' }");
+    expect(PILL).toContain("triangles: { label: 'Triangles', icon: 'triangle-outline' }");
+  });
+
+  it('are offered only where there are two or more and a way to set one', () => {
+    expect(SRC).toContain('onSetGridKind && model.gridKinds && model.gridKinds.length > 1 ? model.gridKinds : null');
+    expect(SRC).toContain('onLongPress={kinds ? () => setOffering((on) => !on) : undefined}');
+    expect(SRC).toContain('{kinds && offering ? (');
+    const empty: GridViewModel = {};
+    expect(empty.gridKinds).toBeUndefined();
+    expect(empty.gridKind).toBeUndefined();
+    expect(empty.onSetGridKind).toBeUndefined();
+  });
+
+  it('a pick sets the kind and closes them, and a press of the magnet is still the snap’s', () => {
+    expect(SRC).toContain('onPick={(kind) => { setOffering(false); onSetGridKind?.(kind); }}');
+    expect(SRC).toContain('onPress={() => { setOffering(false); onToggleGridSnap(); }}');
+    expect(SRC).toContain("current={model.gridKind ?? 'squares'}");
+  });
+
+  it('stand beside the magnet, out of the column’s layout', () => {
+    expect(SRC).toMatch(/kinds: \{\s*position: 'absolute',\s*left: CAPSULE_SIZE \+ 8,/);
+  });
+
+  it('the capsule passes a hold on, and has none of its own', () => {
+    expect(BTN).toContain('onLongPress={onLongPress}');
+    expect(BTN).toContain('onLongPress?: () => void;');
+  });
+
+  it('wear the floating capsules’ look, the page’s own lit', () => {
+    expect(PILL).toContain("from '@/editor/components/floatingCapsuleStyle'");
+    expect(PILL).toContain('style={[styles.segment, on ? styles.lit : null]}');
+    expect(PILL).toContain('lit: { backgroundColor: STATE_ACTIVE }');
+    // A radio is checked, not selected: the web gives a radio no aria-selected.
+    expect(PILL).toContain('accessibilityRole="radio"');
+    expect(PILL).toContain('accessibilityState={{ checked: on }}');
   });
 });

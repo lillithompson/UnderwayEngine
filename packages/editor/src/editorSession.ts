@@ -6722,7 +6722,7 @@ function sameBoxNearly(a: CellBbox, b: CellBbox): boolean {
 function landLayoutUnitCorner(
   state: CompositionState, unit: LayoutUnit, box: CellBbox,
 ): SessionEntry | null {
-  const d = snapDragDelta(box, 0, 0, state.gridLevel, true);
+  const d = snapDragDelta(box, 0, 0, state.gridLevel, true, { kind: state.gridKind });
   const dx = tidy(d.dxCells);
   const dy = tidy(d.dyCells);
   return dx !== 0 || dy !== 0 ? moveLayoutUnit(state, unit, dx, dy) : null;
@@ -6761,7 +6761,7 @@ function landLayoutUnit(state: CompositionState, unit: LayoutUnit): SessionEntry
     const stretches = box.cellWidth > 0 && box.cellHeight > 0
       && unit.leaves.every((id) => stretchesAsDrawn(state, id));
     if (!stretches) return landLayoutUnitCorner(state, unit, box);
-    const target = snapBoxToGrid(box, state.gridLevel);
+    const target = snapBoxToGrid(box, state.gridLevel, state.gridKind);
     if (sameBoxNearly(box, target)) return null;
     const entry = resizeBox(state, unit.leaves, box, target);
     return entry ? { entry } : null;
@@ -6783,15 +6783,15 @@ function landLayoutUnit(state: CompositionState, unit: LayoutUnit): SessionEntry
     // on an even quarter, or when neither is so.
     if ((base.freeAxis === 'x') === (quarter % 2 === 0)) {
       const half = page.cellHeight / 2;
-      const stroke = snapBoxToGrid({ ...page, cellY: page.cellY + half, cellHeight: 0 }, state.gridLevel);
+      const stroke = snapBoxToGrid({ ...page, cellY: page.cellY + half, cellHeight: 0 }, state.gridLevel, state.gridKind);
       target = { ...stroke, cellY: stroke.cellY - half, cellHeight: page.cellHeight };
     } else {
       const half = page.cellWidth / 2;
-      const stroke = snapBoxToGrid({ ...page, cellX: page.cellX + half, cellWidth: 0 }, state.gridLevel);
+      const stroke = snapBoxToGrid({ ...page, cellX: page.cellX + half, cellWidth: 0 }, state.gridLevel, state.gridKind);
       target = { ...stroke, cellX: stroke.cellX - half, cellWidth: page.cellWidth };
     }
   } else if (page.cellWidth > 0 && page.cellHeight > 0) {
-    target = snapBoxToGrid(page, state.gridLevel);
+    target = snapBoxToGrid(page, state.gridLevel, state.gridKind);
   } else {
     return landLayoutUnitCorner(state, unit, page);
   }

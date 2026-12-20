@@ -1,4 +1,5 @@
-import { compSnapStep, snapCellToCompGrid } from '@/engine/compositionCellMath';
+import { compSnapStep, snapCellToCompGrid, snapCellToTriGrid } from '@/engine/compositionCellMath';
+import type { GridKind } from '@/engine/types';
 import { type CellBbox, bboxCornerCell, RESIZE_CORNERS } from './resizeMath';
 
 // Grid snap for arrange and creation gestures, gated on the View Settings
@@ -8,6 +9,13 @@ import { type CellBbox, bboxCornerCell, RESIZE_CORNERS } from './resizeMath';
 //
 // The snap resolution is the VISIBLE grid: step = compSnapStep(gridLevel), so
 // coarsening the grid coarsens the snap without a second control.
+//
+// And the snap LATTICE is the visible grid's too: `kind` is the page's
+// `CompositionState.gridKind`, squares where it is absent, which is every
+// page of a format that offers no kinds. On triangles a point goes to the
+// nearest point of the triangle lattice, a drag moves by one of its vectors,
+// a turn lands on a twelfth, and what only a square grid can answer (a size
+// in whole steps, a box with each edge on a gridline) leaves a thing as it is.
 
 /**
  * The snap step in world cells, or 0 when the preference is off — the
@@ -18,15 +26,22 @@ export function snapStepCells(gridLevel: number, enabled: boolean): number {
   return enabled ? compSnapStep(gridLevel) : 0;
 }
 
-/** Snap a world-cell point onto the nearest grid intersection. `enabled`
- *  false passes it through untouched (freeform, the editor's default). */
+/** Snap a world-cell point onto the nearest grid intersection: of the
+ *  gridlines on squares, a point of the triangle lattice on triangles.
+ *  `enabled` false passes it through untouched (freeform, the editor's
+ *  default). */
 export function snapPoint(
   cellX: number,
   cellY: number,
   gridLevel: number,
   enabled: boolean,
+  kind: GridKind = 'squares',
 ): { cellX: number; cellY: number } {
   if (!enabled) return { cellX, cellY };
+  if (kind === 'triangles') {
+    const p = snapCellToTriGrid(cellX, cellY, gridLevel);
+    return { cellX: p.x, cellY: p.y };
+  }
   return {
     cellX: snapCellToCompGrid(cellX, gridLevel),
     cellY: snapCellToCompGrid(cellY, gridLevel),
@@ -40,8 +55,21 @@ export function snapPoint(
 export const SNAP_ANGLE_DEG = 45;
 
 /**
- * Quantize a free rotation onto the nearest multiple of 45°. `enabled` false
- * passes it through (freeform twist, the editor's default).
+ * The quantum on a grid of triangles: the twelfth turn, so a twisted object
+ * lands parallel to one of the lattice's three families of lines or square
+ * to one.
+ */
+export const SNAP_ANGLE_DEG_TRIANGLES = 30;
+
+/** The rotation quantum of a kind of grid. */
+export function snapAngleStepDeg(kind: GridKind = 'squares'): number {
+  return kind === 'triangles' ? SNAP_ANGLE_DEG_TRIANGLES : SNAP_ANGLE_DEG;
+}
+
+/**
+ * Quantize a free rotation onto the nearest multiple of 45°, or of 30° on a
+ * grid of triangles ({@link snapAngleStepDeg}). `enabled` false passes it
+ * through (freeform twist, the editor's default).
  *
  * Takes the ABSOLUTE angle rather than the gesture's twist so an object that
  * was already off-angle pulls into alignment on its first two-finger twist —
@@ -52,9 +80,10 @@ export const SNAP_ANGLE_DEG = 45;
  * the same pose. Keeping the snapped angle next to the raw one is what an
  * accumulated twist needs.
  */
-export function snapAngleDeg(angleDeg: number, enabled: boolean): number {
+export function snapAngleDeg(angleDeg: number, enabled: boolean, kind: GridKind = 'squares'): number {
   if (!enabled) return angleDeg;
-  return Math.round(angleDeg / SNAP_ANGLE_DEG) * SNAP_ANGLE_DEG;
+  const step = snapAngleStepDeg(kind);
+  return Math.round(angleDeg / step) * step;
 }
 
 /**
@@ -73,9 +102,11 @@ export function snapAngleDeg(angleDeg: number, enabled: boolean): number {
  * `startDeg` 0 and behaves exactly as before. `enabled` false passes the
  * raw twist through.
  */
-export function snapTwistDeltaDeg(startDeg: number, accumDeg: number, enabled: boolean): number {
+export function snapTwistDeltaDeg(
+  startDeg: number, accumDeg: number, enabled: boolean, kind: GridKind = 'squares',
+): number {
   if (!enabled) return accumDeg;
-  return snapAngleDeg(startDeg + accumDeg, true) - startDeg;
+  return snapAngleDeg(startDeg + accumDeg, true, kind) - startDeg;
 }
 
 /**
@@ -97,14 +128,19 @@ export function snapTwistDeltaDeg(startDeg: number, accumDeg: number, enabled: b
  * the SIZE a grid multiple, not the origin — growing a 1-step box to 3 steps
  * about its centre leaves the corners on the half step. Position snapping is
  * the drag's job.
+ *
+ * On a grid of triangles the factor is returned untouched: a box's sides run
+ * along x and y, and the lattice's rows are not a whole step apart, so there
+ * is no size of a box that is "a whole number of steps" both ways.
  */
 export function snapScaleFactor(
   bbox: Pick<CellBbox, 'cellWidth' | 'cellHeight'>,
   factor: number,
   gridLevel: number,
   enabled: boolean,
+  kind: GridKind = 'squares',
 ): number {
-  if (!enabled) return factor;
+  if (!enabled || kind === 'triangles') return factor;
   const extent = Math.max(bbox.cellWidth, bbox.cellHeight);
   if (!(extent > 0) || !(factor > 0)) return factor;
   const step = compSnapStep(gridLevel);
@@ -191,6 +227,15 @@ function isRotated(angleDeg: number): boolean {
  * orthogonal dimension"): pass the axis PERPENDICULAR to the stroke. It is
  * ignored when rotated — it places the stroke along a WORLD axis, and once the
  * stroke is turned off that axis there is no half-step to place it on.
+ *
+ * `opts.kind` 'triangles' snaps the DELTA and no anchor: the drag moves the
+ * object by the nearest vector of the triangle lattice. A box has no corner
+ * that says where the thing in it meets that lattice (a hexagon drawn on it
+ * has none of its box's corners on a lattice point), so pulling any corner
+ * of the box onto the lattice would pull a drawing that sits ON it off.
+ * Moving by a lattice vector keeps what is on the lattice on it, and leaves
+ * what is off it as far off as it was. The bbox, the angle and the half-step
+ * axis are not read there.
  */
 export function snapDragDelta(
   bbox: CellBbox,
@@ -198,9 +243,13 @@ export function snapDragDelta(
   dyCells: number,
   gridLevel: number,
   enabled: boolean,
-  opts?: { halfStepAxis?: 'x' | 'y' | null; angleDeg?: number },
+  opts?: { halfStepAxis?: 'x' | 'y' | null; angleDeg?: number; kind?: GridKind },
 ): { dxCells: number; dyCells: number } {
   if (!enabled) return { dxCells, dyCells };
+  if (opts?.kind === 'triangles') {
+    const d = snapCellToTriGrid(dxCells, dyCells, gridLevel);
+    return { dxCells: d.x, dyCells: d.y };
+  }
   const angleDeg = opts?.angleDeg ?? 0;
   if (isRotated(angleDeg)) {
     return snapRotatedDragDelta(bbox, angleDeg, dxCells, dyCells, gridLevel);
@@ -246,8 +295,12 @@ function snapSpanToGrid(start: number, extent: number, gridLevel: number): [numb
  * An axis with NO extent stays flat and lands on its nearest gridline: the
  * thin side of an H/V stroke, which there is nothing to open (the rule
  * `scaleBboxAboutCenter` keeps for a pinch).
+ *
+ * On a grid of triangles the box is returned as it is: the lattice has no
+ * gridlines along y for a box's sides to land on.
  */
-export function snapBoxToGrid(bbox: CellBbox, gridLevel: number): CellBbox {
+export function snapBoxToGrid(bbox: CellBbox, gridLevel: number, kind: GridKind = 'squares'): CellBbox {
+  if (kind === 'triangles') return bbox;
   const [cellX, cellWidth] = snapSpanToGrid(bbox.cellX, bbox.cellWidth, gridLevel);
   const [cellY, cellHeight] = snapSpanToGrid(bbox.cellY, bbox.cellHeight, gridLevel);
   return { cellX, cellY, cellWidth, cellHeight };

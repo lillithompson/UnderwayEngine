@@ -1788,6 +1788,15 @@ export interface CreateRegion {
   endCellY: number;
 }
 
+/**
+ * The lattice a composition's snap grid is drawn and snapped on.
+ * `squares`: gridlines along x and y, `2^gridLevel` cells apart. `triangles`:
+ * equilateral triangles of that side, a row of points along x and the next
+ * row half a side over and `√3/2` of a side down (compositionCellMath's
+ * `snapCellToTriGrid`), so three families of lines, 60° apart.
+ */
+export type GridKind = 'squares' | 'triangles';
+
 export interface CompositionState {
   id: string;
   name: string;
@@ -1901,6 +1910,14 @@ export interface CompositionState {
    * `0..MAX_LAYER_LEVEL`.
    */
   gridLevel: number;
+  /**
+   * Which lattice the snap grid is ({@link GridKind}). Absent is squares,
+   * what every page was before there was a choice, so a page of squares
+   * carries no field and saves the bytes it always did. Like gridLevel it
+   * is non-undoable editor state, saved with the page's meta. Only a format
+   * that offers kinds (`CommonEditorConfig.canvas.gridKinds`) ever sets it.
+   */
+  gridKind?: GridKind;
   /**
    * Canvas-level painting symmetry (the editor's Symmetry toolbar control),
    * mirroring stamps about {@link symmetryFrame}. Undefined (or all-off)

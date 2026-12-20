@@ -2483,6 +2483,7 @@ export function CanvasSurface({
     return snapDragDelta(ref.item, dxPx / ppc, dyPx / ppc, s.gridLevel, gridSnapRef.current, {
       halfStepAxis: axis ? (axis === 'x' ? 'y' : 'x') : null,
       angleDeg,
+      kind: s.gridKind,
     });
   };
 
@@ -2493,7 +2494,7 @@ export function CanvasSurface({
   const resizeCursorCell = (pt: { x: number; y: number }) => {
     const s = stateRef.current;
     const cell = screenToWorld(pt.x, pt.y, liveCameraRef.current, s.viewport);
-    return snapPoint(cell.cellX, cell.cellY, s.gridLevel, gridSnapRef.current);
+    return snapPoint(cell.cellX, cell.cellY, s.gridLevel, gridSnapRef.current, s.gridKind);
   };
 
   /** Smallest extent a corner drag may shrink to, in world cells: one VISIBLE
@@ -4129,7 +4130,7 @@ export function CanvasSurface({
     if (!g.active) {
       g.active = true;
       const down = screenToWorld(g.downX, g.downY, cam, s.viewport);
-      const origin = snapPoint(down.cellX, down.cellY, s.gridLevel, snap);
+      const origin = snapPoint(down.cellX, down.cellY, s.gridLevel, snap, s.gridKind);
       // Both ends of a drag are clamped into the editable band (§7.3).
       g.start = regionClamp([origin.cellX, origin.cellY]);
       // Clear the selection when a shape drag begins (as Facet does), so the
@@ -4141,7 +4142,7 @@ export function CanvasSurface({
     const clampedPt = regionClamp([rawPt.cellX, rawPt.cellY]);
     const raw = { cellX: clampedPt[0], cellY: clampedPt[1] };
     const [sx, sy] = g.start;
-    const end = snapPoint(raw.cellX, raw.cellY, s.gridLevel, snap);
+    const end = snapPoint(raw.cellX, raw.cellY, s.gridLevel, snap, s.gridKind);
     if (end.cellX === sx && end.cellY === sy) {
       // Degenerate — the cursor is inside the start's own grid square (or, off
       // snap, exactly on it). Drop any draft from an earlier frame rather than
@@ -4188,7 +4189,7 @@ export function CanvasSurface({
     if (!g.active) {
       g.active = true;
       const down = screenToWorld(g.downX, g.downY, cam, s.viewport);
-      const origin = snapPoint(down.cellX, down.cellY, s.gridLevel, snap);
+      const origin = snapPoint(down.cellX, down.cellY, s.gridLevel, snap, s.gridKind);
       // Both ends of a drag are clamped into the editable band (§7.3).
       g.start = regionClamp([origin.cellX, origin.cellY]);
       // Clear the selection when the drag begins (as a shape drag does), so
@@ -4197,7 +4198,7 @@ export function CanvasSurface({
       if (sel.selectedId || sel.selectedIds.length > 0) propsRef.current.onSelect(null);
     }
     const raw = screenToWorld(pt.x, pt.y, cam, s.viewport);
-    const end = snapPoint(raw.cellX, raw.cellY, s.gridLevel, snap);
+    const end = snapPoint(raw.cellX, raw.cellY, s.gridLevel, snap, s.gridKind);
     g.end = [end.cellX, end.cellY];
     updatePlaceBoxPreview(g);
   };
@@ -4680,7 +4681,7 @@ export function CanvasSurface({
   const multiDragDeltaCells = (box: CellBbox, dxPx: number, dyPx: number) => {
     const s = stateRef.current;
     const ppc = pxPerCell(liveCameraRef.current, s.viewport);
-    return snapDragDelta(box, dxPx / ppc, dyPx / ppc, s.gridLevel, gridSnapRef.current);
+    return snapDragDelta(box, dxPx / ppc, dyPx / ppc, s.gridLevel, gridSnapRef.current, { kind: s.gridKind });
   };
 
   /**
@@ -5807,7 +5808,7 @@ export function CanvasSurface({
         // straightens on its first twist (what snapping means for a drag too).
         // ROTATION ONLY: the finger separation is never read — nothing here
         // scales, so nothing can grow under a pinch aimed at the view.
-        const live = snapAngleDeg(g.angle0 + g.accumDeg, gridSnapRef.current);
+        const live = snapAngleDeg(g.angle0 + g.accumDeg, gridSnapRef.current, stateRef.current.gridKind);
         g.angleDeg = live;
         // Show Dimensions on → the object's live angle, centered on the
         // pivot (a rig's readout is its roll, the angle the twist writes).
@@ -5851,7 +5852,7 @@ export function CanvasSurface({
         // loose selection or a group on a quarter) plus the twist — so the
         // unit lands ON a 45° multiple, as a single object does, rather
         // than turning BY 45° from wherever it stood (report a289ecc4).
-        const d = snapTwistDeltaDeg(g.angleDeg, g.accumDeg, gridSnapRef.current);
+        const d = snapTwistDeltaDeg(g.angleDeg, g.accumDeg, gridSnapRef.current, stateRef.current.gridKind);
         g.deltaDeg = d;
         const cx = g.box.cellX + g.box.cellWidth / 2;
         const cy = g.box.cellY + g.box.cellHeight / 2;
@@ -6358,7 +6359,7 @@ export function CanvasSurface({
         // …and snapped, for a tool that asks: it lands on an intersection
         // the way every other placement does, rather than between two.
         const at = place?.snap
-          ? snapPoint(cell.cellX, cell.cellY, s.gridLevel, gridSnapRef.current)
+          ? snapPoint(cell.cellX, cell.cellY, s.gridLevel, gridSnapRef.current, s.gridKind)
           : cell;
         propsRef.current.onHostPlace(action.tool, at.cellX, at.cellY);
         return;

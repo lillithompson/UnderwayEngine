@@ -29,6 +29,44 @@ export function snapCellToCompGrid(value: number, level: number): number {
   return Math.round(value / step) * step;
 }
 
+/** A row of a triangle lattice of side 1 is this far below the last: √3/2. */
+export const TRI_ROW = Math.sqrt(3) / 2;
+
+/**
+ * The nearest point of the TRIANGLE lattice at the given grid level
+ * (`GridKind` 'triangles'): equilateral triangles whose side is the level's
+ * step ({@link compSnapStep}), with a point at the origin, a row of points
+ * along x, and each next row half a side over and {@link TRI_ROW} of a side
+ * down. The triangles' own "snap to the grid" in cell space, as
+ * {@link snapCellToCompGrid} is the squares', but of both axes at once: a
+ * lattice point's x depends on its row.
+ *
+ * The nearest point is in one of the two rows the y lies between, so each
+ * offers its nearest point and the closer wins. A tie goes to the upper
+ * row, so a point midway picks the same one every frame.
+ */
+export function snapCellToTriGrid(x: number, y: number, level: number): { x: number; y: number } {
+  const step = compSnapStep(level);
+  const u = x / step;
+  const v = y / step;
+  const row = Math.floor(v / TRI_ROW);
+  let bestX = 0;
+  let bestY = 0;
+  let bestDist2 = Infinity;
+  for (let j = row; j <= row + 1; j++) {
+    const px = Math.round(u - j / 2) + j / 2;
+    const py = j * TRI_ROW;
+    const dist2 = (px - u) * (px - u) + (py - v) * (py - v);
+    if (dist2 < bestDist2) {
+      bestDist2 = dist2;
+      bestX = px;
+      bestY = py;
+    }
+  }
+  // `|| 0`: a coordinate rounded up to the origin from just under it is -0.
+  return { x: bestX * step || 0, y: bestY * step || 0 };
+}
+
 /**
  * Project a composition grid level onto the discrete layer-level range
  * `[0, MAX_LAYER_LEVEL]`. Used when the comp snap level needs to be

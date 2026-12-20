@@ -27,8 +27,13 @@ void main() {
  * resolves, drawing that level at full strength and the next-finer level
  * cross-faded by how close it is to resolving — so zooming in reveals
  * finer gridlines continuously, with no popping and no wash.
+ *
+ * One text for both kinds of grid (`GridKind`): they differ only in
+ * `gridLine`, which says how near a point is to a line of the lattice. A
+ * lattice twice as coarse has every other line of the finer one, for
+ * triangles as for squares, so the walk up the hierarchy is the same.
  */
-export const INFINITE_GRID_FRAG = `
+const gridFrag = (gridLine: string): string => `
 precision mediump float;
 varying vec2 v_uv;
 uniform float u_cellCount;
@@ -38,15 +43,7 @@ uniform float u_aspect;
 uniform vec2 u_resolution;
 uniform float u_gridIntensity;
 
-float gridLine(vec2 uv, float cellCount, float canvasPx) {
-  float pxInCell = cellCount / canvasPx;
-  vec2 cell = uv * cellCount;
-  vec2 grid = abs(fract(cell - 0.5) - 0.5);
-  vec2 lineAA = smoothstep(vec2(0.0), vec2(pxInCell * 2.0), grid);
-  return 1.0 - min(lineAA.x, lineAA.y);
-}
-
-void main() {
+${gridLine}void main() {
   vec2 uv = v_uv - 0.5;
   uv.y /= u_aspect;
   uv = uv / u_zoom - u_offset;
@@ -78,3 +75,35 @@ void main() {
   gl_FragColor = vec4(color, alpha);
 }
 `;
+
+/** Squares: gridlines along x and y. */
+const SQUARE_GRID_LINE = `float gridLine(vec2 uv, float cellCount, float canvasPx) {
+  float pxInCell = cellCount / canvasPx;
+  vec2 cell = uv * cellCount;
+  vec2 grid = abs(fract(cell - 0.5) - 0.5);
+  vec2 lineAA = smoothstep(vec2(0.0), vec2(pxInCell * 2.0), grid);
+  return 1.0 - min(lineAA.x, lineAA.y);
+}
+
+`;
+
+/**
+ * Triangles: three families of lines 60° apart, each `ROW` (√3/2) of a side
+ * from the next, along x and through the lattice's points up to the right
+ * and up to the left (compositionCellMath's `snapCellToTriGrid` has the
+ * points). `across` is how many lines over a point is in each family.
+ */
+const TRIANGLE_GRID_LINE = `float gridLine(vec2 uv, float cellCount, float canvasPx) {
+  const float ROW = 0.8660254;
+  float pxInCell = cellCount / canvasPx;
+  vec2 cell = uv * cellCount;
+  vec3 across = vec3(cell.y, ROW * cell.x - 0.5 * cell.y, ROW * cell.x + 0.5 * cell.y) / ROW;
+  vec3 grid = abs(fract(across - 0.5) - 0.5) * ROW;
+  vec3 lineAA = smoothstep(vec3(0.0), vec3(pxInCell * 2.0), grid);
+  return 1.0 - min(lineAA.x, min(lineAA.y, lineAA.z));
+}
+
+`;
+
+export const INFINITE_GRID_FRAG = gridFrag(SQUARE_GRID_LINE);
+export const INFINITE_TRIANGLE_GRID_FRAG = gridFrag(TRIANGLE_GRID_LINE);

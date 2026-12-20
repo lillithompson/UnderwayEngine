@@ -1501,6 +1501,11 @@ export interface UndoRedoModel {
 
 // ── Grid / view settings ─────────────────────────────────────────────
 
+/** A kind of grid: the engine's `GridKind`, spelled again because this
+ *  module imports no engine type (the header says why). The panel's suite
+ *  holds the two to the same words. */
+export type GridKindName = 'squares' | 'triangles';
+
 export interface GridViewModel {
   /** Current grid level; apps that hide grid controls can omit. */
   gridLevel?: number;
@@ -1512,6 +1517,14 @@ export interface GridViewModel {
    *  Snap" row drives — this is the on-canvas shortcut to it. Optional: an app
    *  that only exposes snap in its settings omits it and gets no capsule. */
   onToggleGridSnap?(): void;
+  /** The kinds of grid the page's format offers (its
+   *  `canvas.gridKinds`), in the order they are shown. With two or more and
+   *  `onSetGridKind`, the snap capsule, HELD, shows them beside it. Absent,
+   *  or one, a hold does nothing: there is nothing to choose. */
+  gridKinds?: readonly GridKindName[];
+  /** The page's kind of grid; absent is squares. */
+  gridKind?: GridKindName;
+  onSetGridKind?(kind: GridKindName): void;
 }
 
 // ── Color picker ─────────────────────────────────────────────────────

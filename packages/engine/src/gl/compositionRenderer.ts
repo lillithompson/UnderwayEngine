@@ -1,7 +1,7 @@
 import { CompositionState } from '../types';
 import { compSnapStep } from '../compositionCellMath';
 import { createGLEngine, GLEngine } from './context';
-import { QUAD_VERT, INFINITE_GRID_FRAG } from './shaders';
+import { QUAD_VERT, INFINITE_GRID_FRAG, INFINITE_TRIANGLE_GRID_FRAG } from './shaders';
 import { CANVAS_BASE_GREY_GL } from '../colors';
 
 /**
@@ -50,38 +50,53 @@ export class CompositionRenderer {
    *  `onContextCreate` again, which builds a new renderer and reads them
    *  anew. */
   private gridLoc: GridLocations;
+  /** The grid of triangles' program and its locations (`GridKind`). Linked
+   *  the first time a page of triangles is drawn, so a page of squares, which
+   *  is every page of most formats, never compiles or holds it. */
+  private triangleProgram: WebGLProgram | null = null;
+  private triangleLoc: GridLocations | null = null;
 
   constructor(gl: WebGLRenderingContext) {
     this.engine = createGLEngine(gl);
-    const { compileShader, linkProgram, createQuadBuffer } = this.engine;
+    const grid = this.linkGrid(INFINITE_GRID_FRAG);
+    this.gridProgram = grid.program;
+    this.gridLoc = grid.loc;
+    this.quadBuffer = this.engine.createQuadBuffer();
+  }
+
+  /** One grid program, and where its inputs live, read once now that it has
+   *  linked. */
+  private linkGrid(frag: string): { program: WebGLProgram; loc: GridLocations } {
+    const gl = this.engine.gl;
+    const { compileShader, linkProgram } = this.engine;
 
     const quadVert = compileShader(gl.VERTEX_SHADER, QUAD_VERT);
-    const gridFrag = compileShader(gl.FRAGMENT_SHADER, INFINITE_GRID_FRAG);
+    const gridFrag = compileShader(gl.FRAGMENT_SHADER, frag);
     const prog = linkProgram(quadVert, gridFrag);
-    this.gridProgram = prog;
 
     gl.detachShader(prog, quadVert);
     gl.detachShader(prog, gridFrag);
     gl.deleteShader(quadVert);
     gl.deleteShader(gridFrag);
 
-    this.gridLoc = {
-      a_position: gl.getAttribLocation(prog, 'a_position'),
-      a_uv: gl.getAttribLocation(prog, 'a_uv'),
-      u_cellCount: gl.getUniformLocation(prog, 'u_cellCount'),
-      u_offset: gl.getUniformLocation(prog, 'u_offset'),
-      u_zoom: gl.getUniformLocation(prog, 'u_zoom'),
-      u_aspect: gl.getUniformLocation(prog, 'u_aspect'),
-      u_resolution: gl.getUniformLocation(prog, 'u_resolution'),
-      u_gridIntensity: gl.getUniformLocation(prog, 'u_gridIntensity'),
+    return {
+      program: prog,
+      loc: {
+        a_position: gl.getAttribLocation(prog, 'a_position'),
+        a_uv: gl.getAttribLocation(prog, 'a_uv'),
+        u_cellCount: gl.getUniformLocation(prog, 'u_cellCount'),
+        u_offset: gl.getUniformLocation(prog, 'u_offset'),
+        u_zoom: gl.getUniformLocation(prog, 'u_zoom'),
+        u_aspect: gl.getUniformLocation(prog, 'u_aspect'),
+        u_resolution: gl.getUniformLocation(prog, 'u_resolution'),
+        u_gridIntensity: gl.getUniformLocation(prog, 'u_gridIntensity'),
+      },
     };
-
-    this.quadBuffer = createQuadBuffer();
   }
 
   render(state: CompositionState, onPostRender?: (gl: WebGLRenderingContext) => void): void {
     const gl = this.engine.gl;
-    const { viewport, camera, gridLevel, gridIntensity } = state;
+    const { viewport, camera, gridLevel, gridKind, gridIntensity } = state;
 
     const bufW = gl.drawingBufferWidth;
     const bufH = gl.drawingBufferHeight;
@@ -96,7 +111,7 @@ export class CompositionRenderer {
     const offsetU = camera.offsetX / (viewport.width || 1);
     const offsetV = camera.offsetY / (viewport.width || 1);
 
-    this.drawGrid(offsetU, offsetV, camera.zoom, aspect, bufW, bufH, 32 / compSnapStep(gridLevel), gridIntensity);
+    this.drawGrid(offsetU, offsetV, camera.zoom, aspect, bufW, bufH, 32 / compSnapStep(gridLevel), gridIntensity, gridKind === 'triangles');
 
     gl.flush();
     onPostRender?.(gl);
@@ -112,12 +127,23 @@ export class CompositionRenderer {
     viewportH: number,
     cellCount: number,
     gridIntensity: number,
+    triangles: boolean,
   ): void {
     const gl = this.engine.gl;
-    const loc = this.gridLoc;
-    gl.useProgram(this.gridProgram);
+    let program = this.gridProgram;
+    let loc = this.gridLoc;
+    if (triangles) {
+      if (!this.triangleProgram || !this.triangleLoc) {
+        const linked = this.linkGrid(INFINITE_TRIANGLE_GRID_FRAG);
+        this.triangleProgram = linked.program;
+        this.triangleLoc = linked.loc;
+      }
+      program = this.triangleProgram;
+      loc = this.triangleLoc;
+    }
+    gl.useProgram(program);
 
-    this.bindQuad();
+    this.bindQuad(loc);
 
     gl.uniform1f(loc.u_cellCount, cellCount);
     gl.uniform2f(loc.u_offset, offsetU, offsetV);
@@ -132,12 +158,12 @@ export class CompositionRenderer {
   dispose(): void {
     const gl = this.engine.gl;
     gl.deleteProgram(this.gridProgram);
+    if (this.triangleProgram) gl.deleteProgram(this.triangleProgram);
     gl.deleteBuffer(this.quadBuffer);
   }
 
-  private bindQuad(): void {
+  private bindQuad({ a_position, a_uv }: GridLocations): void {
     const gl = this.engine.gl;
-    const { a_position, a_uv } = this.gridLoc;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
 
     gl.enableVertexAttribArray(a_position);
