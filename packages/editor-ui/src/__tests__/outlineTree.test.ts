@@ -2,10 +2,13 @@ import {
   collapsedGroups,
   computeOutlineTree,
   flattenTree,
+  insideChipped,
   liftedIds,
+  orderForTree,
   treeToSceneOrder,
   reparentToSceneOrder,
 } from '../logic/outlineTree';
+import { computeDropTarget } from '../logic/dragReorder';
 import type { OutlineObject } from '../adapter';
 
 function leaf(id: string, parentGroupId?: string, extra?: Partial<OutlineObject>): OutlineObject {
@@ -205,5 +208,42 @@ describe('a scene row the host lists among its overlays (OutlineObject.overRank)
   it('with none lifted, the rows are the tree’s own', () => {
     const plain = computeOutlineTree(mapOf(leaf('a'), leaf('b')), ['a', 'b']);
     expect(flattenTree(plain, new Set()).map((r) => r.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('the first placed at the top (SceneOutlineModel.firstAtTop)', () => {
+  const objects = mapOf(group('G'), leaf('stem', 'G'), leaf('arm', 'G'), leaf('one'), leaf('two'), leaf('leaf'));
+  const order = ['stem', 'arm', 'one', 'two', 'leaf'];
+  const listed = (sceneOrder: readonly string[], firstAtTop: boolean) =>
+    flattenTree(computeOutlineTree(objects, orderForTree(sceneOrder, firstAtTop)), new Set()).map((r) => r.id);
+
+  it('turns the rows about, a group’s among them', () => {
+    expect(listed(order, true)).toEqual(['G', 'stem', 'arm', 'one', 'two', 'leaf']);
+    expect(listed(order, false)).toEqual(['leaf', 'two', 'one', 'G', 'arm', 'stem']);
+  });
+
+  it('is the scene’s own order untouched where no host asks for it', () => {
+    expect(orderForTree(order, undefined)).toBe(order);
+    expect(orderForTree(orderForTree(order, true), true)).toEqual(order);
+  });
+
+  it('a row dragged up two places comes back as the right order of the scene', () => {
+    const tree = computeOutlineTree(objects, orderForTree(order, true));
+    const rows = flattenTree(tree, new Set(['G']));           // G, one, two, leaf
+    const target = computeDropTarget(rows, objects, 3, -88, 0, 44, 16);
+    const next = orderForTree(reparentToSceneOrder(tree, 'leaf', target.parentId, target.beforeId), true);
+    expect(next).toEqual(['stem', 'arm', 'leaf', 'one', 'two']);
+    expect(listed(next, true)).toEqual(['G', 'stem', 'arm', 'leaf', 'one', 'two']);
+  });
+});
+
+describe('what is inside a chipped group (OutlineObject.chip)', () => {
+  const chip = { label: 'Symbol 1', color: '#00f' };
+  it('is every row under it, however deep, and not the group nor a row beside it', () => {
+    const objects = mapOf({ ...group('G'), chip }, group('H', 'G'), leaf('deep', 'H'), { ...leaf('one'), chip }, group('P'), leaf('in', 'P'));
+    expect([...objects.keys()].filter((id) => insideChipped(objects, id))).toEqual(['H', 'deep']);
+  });
+  it('ends on groups that hold each other', () => {
+    expect(insideChipped(mapOf(group('A', 'B'), group('B', 'A')), 'A')).toBe(false);
   });
 });

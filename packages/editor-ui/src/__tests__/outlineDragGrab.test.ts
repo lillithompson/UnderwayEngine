@@ -116,7 +116,7 @@ describe('the line is split: its left half reorders, its right half scrolls', ()
     expect(grab).toContain('width: row.depth * OUTLINE_INDENT');
     expect(grab).toContain('style={styles.chevron}');
     expect(grab).toContain('style={styles.dragHandle}');
-    expect(grab).toContain('style={[styles.rowText, selected && styles.rowTextSelected]}');
+    expect(grab).toMatch(/style=\{\[\s*styles\.rowText,[^\]]*selected && styles\.rowTextSelected,\s*\]\}/);
   });
 
   it('the row itself no longer carries it — nor does anything past the name', () => {

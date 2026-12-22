@@ -256,6 +256,18 @@ export interface OutlineObject {
    *  left blank, so the rows' icons stay in line. Read only while the
    *  model carries a `rowToggle`. */
   toggled?: boolean;
+  /** A small chip the host puts on this row, before the eye: a dot of the
+   *  colour and the label. It says what the row IS to the host, and what a
+   *  chipped group holds is part of that, so its rows are dim. Absent: the
+   *  row as it always was. */
+  chip?: OutlineChip;
+}
+
+/** {@link OutlineObject.chip}. */
+export interface OutlineChip {
+  label: string;
+  /** The dot's colour, any CSS colour. */
+  color: string;
 }
 
 /** A third per-row toggle the HOST owns, beside the eye and the lock —
@@ -304,6 +316,12 @@ export interface SceneOutlineModel {
    *  has it ({@link OutlineObject.toggled}). Optional — unset, a row shows
    *  the eye and the lock alone, as it always has. */
   rowToggle?: OutlineRowToggle;
+  /** Small words under the last row, where the page has rows. Optional. */
+  note?: string;
+  /** List the rows first placed first: the furthest back at the top.
+   *  Optional — unset, the front of the page is at the top. `sceneOrder`
+   *  and every order the panel hands back are back→front either way. */
+  firstAtTop?: boolean;
   /** Double-tap / double-click a row. The app frames the object (camera
    *  math stays app-side). */
   onFrame(id: string): void;

@@ -66,7 +66,8 @@ export function outlineNameFor(
  *  Each leaf and group row carries the host's reading of it on the host's
  *  own row toggle (`OutlineNodeReader.toggled`, read with `hostDoc`;
  *  DrawBot's Ignore), and none where the host says nothing — every row of
- *  an app without one.
+ *  an app without one. The host's chip (`OutlineNodeReader.chip`) is
+ *  carried the same way.
  *
  *  The host's OVERLAY rows come last (`OutlineHost.overlays`): things its
  *  document holds that draw over the page rather than in it — DrawBot's bots
@@ -101,6 +102,7 @@ export function buildOutlineObjects(
     icon?: string,
   ) => {
     const toggled = hostNodes?.toggled?.(kind, item);
+    const chip = hostNodes?.chip?.(kind, item);
     map.set(item.id, {
       id: item.id,
       kind,
@@ -116,6 +118,7 @@ export function buildOutlineObjects(
       // Only where the host says (an app without the toggle builds the
       // rows it always built).
       ...(toggled !== undefined ? { toggled } : null),
+      ...(chip ? { chip } : null),
     });
   };
   for (const f of state.figures) add('figure', f);
@@ -149,6 +152,7 @@ export function buildOutlineObjects(
     // The host's own toggle reads a group as it reads a leaf (DrawBot's
     // Ignore carries down to a group's members, as the lock does).
     const toggled = hostNodes?.toggled?.('group', g);
+    const chip = hostNodes?.chip?.('group', g);
     map.set(g.id, {
       id: g.id,
       kind: 'group',
@@ -157,6 +161,7 @@ export function buildOutlineObjects(
       locked: g.locked ?? false,
       hidden: g.hidden ?? false,
       ...(toggled !== undefined ? { toggled } : null),
+      ...(chip ? { chip } : null),
     });
   }
 
@@ -176,6 +181,10 @@ export interface OutlineCallbacks {
    *  none: each row's state of it is the outline host's to say
    *  (`OutlineNodeReader.toggled`). */
   rowToggle?: OutlineRowToggle;
+  /** Small words under the rows, and the first placed at the top
+   *  (`SceneOutlineModel.note`, `firstAtTop`), or unset for neither. */
+  note?: string;
+  firstAtTop?: boolean;
   onFrame(id: string): void;
   /** Press the panel's "Outline" header: frame the whole page. */
   onFrameAll(): void;

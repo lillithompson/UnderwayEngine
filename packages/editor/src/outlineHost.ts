@@ -1,5 +1,5 @@
 import type { CompositionState } from '@/engine/types';
-import type { OutlineObject } from '@/editor-ui/adapter';
+import type { OutlineChip, OutlineObject } from '@/editor-ui/adapter';
 
 // The OUTLINE seam of the EditorExtension (docs/shared-editor.md §4.1,
 // "Scene outline rows"): what the shared scene outline
@@ -78,6 +78,11 @@ export interface OutlineNodeReader {
    *  of every group row (`kind` 'group'). DrawBot's Ignore: a line, a
    *  shape or a group its Inklings leave alone. */
   toggled?(kind: string, item: OutlineNodeItem): boolean | undefined;
+  /** The small chip `item`'s row wears (`OutlineObject.chip`), or undefined
+   *  for none. Asked of every leaf and of every group row (`kind`
+   *  'group'), so a host that chips top-level rows alone looks the row's
+   *  node up itself. */
+  chip?(kind: string, item: OutlineNodeItem): OutlineChip | undefined;
 }
 
 /** What an app adds to the shared scene outline. */

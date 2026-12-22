@@ -11,13 +11,14 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { SceneOutlineModel } from '../adapter';
-import { collapsedGroups, computeOutlineTree, flattenTree, liftedIds, reparentToSceneOrder, FlatOutlineRow } from '../logic/outlineTree';
+import { collapsedGroups, computeOutlineTree, flattenTree, insideChipped, liftedIds, orderForTree, reparentToSceneOrder, FlatOutlineRow } from '../logic/outlineTree';
 import { computeDropTarget } from '../logic/dragReorder';
 import { secondTapWithin } from '../logic/secondTap';
 import {
   DOUBLE_TAP_MS,
   OUTLINE_BG,
   OUTLINE_BORDER,
+  OUTLINE_CHIP_BG,
   OUTLINE_CHEVRON_COLLAPSED,
   OUTLINE_CHEVRON_EXPANDED,
   OUTLINE_CLOSE,
@@ -152,8 +153,8 @@ export function SceneOutlinePanel({ model, safeTop = 0 }: SceneOutlinePanelProps
   }, []);
 
   const tree = useMemo(
-    () => computeOutlineTree(model.objects, model.sceneOrder),
-    [model.objects, model.sceneOrder],
+    () => computeOutlineTree(model.objects, orderForTree(model.sceneOrder, model.firstAtTop)),
+    [model.objects, model.sceneOrder, model.firstAtTop],
   );
   // …read back as the set of CLOSED groups, which is what the flatten and
   // the chevrons want (outlineTree.collapsedGroups).
@@ -252,7 +253,9 @@ export function SceneOutlinePanel({ model, safeTop = 0 }: SceneOutlinePanelProps
             const target = computeDropTarget(
               liveRows, m.objects, index, dragDyRef.current, dragDxRef.current, ROW_HEIGHT, OUTLINE_INDENT,
             );
-            const next = reparentToSceneOrder(treeRef.current, dragged.id, target.parentId, target.beforeId);
+            const next = [...orderForTree(
+              reparentToSceneOrder(treeRef.current, dragged.id, target.parentId, target.beforeId), m.firstAtTop,
+            )];
             const curParent = m.objects.get(dragged.id)?.parentGroupId ?? null;
             const orderChanged = next.length !== m.sceneOrder.length
               || next.some((id, i) => id !== m.sceneOrder[i]);
@@ -357,6 +360,7 @@ export function SceneOutlinePanel({ model, safeTop = 0 }: SceneOutlinePanelProps
                 const glyph = row.isGroup
                   ? iconFor('group')
                   : obj?.icon ?? iconFor(obj?.kind ?? 'svg');
+                const chip = obj?.chip;
                 const displayName = row.isGroup
                   ? obj?.name ?? model.groupNames?.get(row.id) ?? 'Group'
                   : obj?.name ?? 'Object';
@@ -443,7 +447,11 @@ export function SceneOutlinePanel({ model, safeTop = 0 }: SceneOutlinePanelProps
                           <MaterialCommunityIcons name={icon(glyph)} size={18} color={OUTLINE_ICON} />
                         </View>
                         <Text
-                          style={[styles.rowText, selected && styles.rowTextSelected]}
+                          style={[
+                            styles.rowText,
+                            row.depth > 0 && insideChipped(model.objects, row.id) && styles.rowTextDim,
+                            selected && styles.rowTextSelected,
+                          ]}
                           numberOfLines={1}
                         >
                           {displayName}
@@ -453,8 +461,18 @@ export function SceneOutlinePanel({ model, safeTop = 0 }: SceneOutlinePanelProps
                           icons after it. Nothing here arms a reorder, so a
                           drag started on it is always the list's to scroll.
                           The gap holds a thumb's width open whatever the name
-                          is long enough to eat. */}
-                      <View style={styles.rowGap} />
+                          is long enough to eat. The host's chip, where a
+                          row has one, stands in the gap and holds it open. */}
+                      {chip ? (
+                        <View style={styles.rowChipGap}>
+                          <View style={styles.chip}>
+                            <View style={[styles.chipDot, { backgroundColor: chip.color }]} />
+                            <Text style={styles.chipText} numberOfLines={1}>{chip.label}</Text>
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={styles.rowGap} />
+                      )}
                       {overlay ? (
                         <View style={styles.iconButton} />
                       ) : (
@@ -519,6 +537,7 @@ export function SceneOutlinePanel({ model, safeTop = 0 }: SceneOutlinePanelProps
                   ]}
                 />
               ) : null}
+              {model.note ? <Text style={styles.note}>{model.note}</Text> : null}
             </>
           )}
         </ScrollView>
@@ -612,7 +631,22 @@ const styles = StyleSheet.create({
   // last {@link OUTLINE_SCROLL_GAP} — every row keeps somewhere to push the
   // list by, however long its object is called.
   rowGap: { flex: 1, minWidth: OUTLINE_SCROLL_GAP, height: ROW_HEIGHT },
+  // …the same stretch with a host's chip at its end, which is wider than a thumb.
+  rowChipGap: { flexGrow: 1, flexShrink: 0, height: ROW_HEIGHT, paddingLeft: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    height: 22,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+    backgroundColor: OUTLINE_CHIP_BG,
+  },
+  chipDot: { width: 8, height: 8, borderRadius: 4, marginRight: 5 },
+  chipText: { fontSize: 11, fontWeight: '600', color: OUTLINE_ICON_ACTIVE },
+  note: { color: OUTLINE_TEXT_DIM, fontSize: 13, lineHeight: 19, paddingHorizontal: 16, paddingTop: 18 },
   rowText: { fontSize: 14, color: OUTLINE_TEXT, flexShrink: 1 },
+  rowTextDim: { color: OUTLINE_TEXT_DIM },
   rowTextSelected: { color: OUTLINE_TEXT_SELECTED, fontWeight: '600' },
   iconButton: { width: 28, height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' },
 });

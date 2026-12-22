@@ -482,6 +482,34 @@ describe('the outline host', () => {
     expect(pressed).toEqual(['svg_x']);
   });
 
+  test("the host's chip is carried on the rows it answers for, leaf or group, and on no other", () => {
+    const state = badged();
+    const grouped = {
+      ...state,
+      groups: [{ id: 'grp_1', name: 'g' }] as never[],
+      svgObjects: state.svgObjects.map((s) => ((s as { id: string }).id === 'svg_record' ? { ...(s as object), groupId: 'grp_1' } : s)) as never[],
+    };
+    const chips: Record<string, { label: string; color: string }> = {
+      grp_1: { label: 'Symbol 1', color: '#00f' }, svg_badge: { label: 'Symbol 2', color: '#0f0' },
+    };
+    installOutlineHost({ nodes: () => ({ chip: (_kind, item) => chips[item.id] }) });
+    const objects = buildOutlineObjects(grouped);
+    expect(objects.get('grp_1')?.chip).toEqual(chips.grp_1);
+    expect(objects.get('svg_badge')?.chip).toEqual(chips.svg_badge);
+    expect('chip' in objects.get('svg_record')!).toBe(false);
+    installOutlineHost(HOST);
+    for (const row of buildOutlineObjects(grouped).values()) expect('chip' in row).toBe(false);
+  });
+
+  test('a note and the first at the top reach the model as the shell hands them, and the order is the scene’s either way', () => {
+    const { session } = populated();
+    const plain = buildSceneOutlineModel(session.state, null, true, NOOP_CALLBACKS);
+    expect([plain.note, plain.firstAtTop]).toEqual([undefined, undefined]);
+    const model = buildSceneOutlineModel(session.state, null, true, { ...NOOP_CALLBACKS, note: 'Each row is one.', firstAtTop: true });
+    expect([model.note, model.firstAtTop]).toEqual(['Each row is one.', true]);
+    expect(model.sceneOrder).toEqual(session.state.sceneOrder);
+  });
+
   test('installing null goes back to no host', () => {
     const state = badged();
     installOutlineHost(HOST);

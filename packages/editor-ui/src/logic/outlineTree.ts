@@ -253,6 +253,30 @@ export function treeToSceneOrder(roots: readonly OutlineTreeNode[]): string[] {
 }
 
 /**
+ * A back→front order as the tree wants it: itself, or turned about where the
+ * rows are listed first placed first (`SceneOutlineModel.firstAtTop`), and an
+ * order the tree gave back, turned about again. Its own inverse. A group's
+ * leaves are one run either way.
+ */
+export function orderForTree(sceneOrder: readonly string[], firstAtTop: boolean | undefined): readonly string[] {
+  return firstAtTop ? [...sceneOrder].reverse() : sceneOrder;
+}
+
+/** Whether `id` is inside a group that wears a chip (`OutlineObject.chip`):
+ *  what the chip names is the group, and this is part of it. */
+export function insideChipped(objects: ReadonlyMap<string, OutlineObject>, id: string): boolean {
+  const seen = new Set<string>([id]); // cycle guard
+  let up = objects.get(id)?.parentGroupId;
+  while (up !== undefined && !seen.has(up)) {
+    seen.add(up);
+    const group = objects.get(up);
+    if (group?.chip) return true;
+    up = group?.parentGroupId;
+  }
+  return false;
+}
+
+/**
  * Move `draggedId` (with its whole subtree) under `parentId` (null = top
  * level), inserted before the direct child `beforeId` (null = append last),
  * and return the resulting back→front `sceneOrder`. Pure: operates on a clone.

@@ -171,6 +171,7 @@ export const OUTLINE_TEXT_SELECTED = '#38BDF8'; // Facet ACCENT_PRIMARY (selecte
 export const OUTLINE_ICON = '#6b7280'; // Facet TEXT_DIM (drag handle + inactive toggles)
 export const OUTLINE_ICON_ACTIVE = '#e5e5e5'; // Facet TEXT_SECONDARY (active lock/hide)
 export const OUTLINE_TEXT_DIM = '#6b7280'; // Facet TEXT_DIM (empty-state text)
+export const OUTLINE_CHIP_BG = 'rgba(255, 255, 255, 0.12)'; // a host's chip on a row (OutlineObject.chip)
 export const OUTLINE_CLOSE = '#ffffff'; // Facet TEXT_PRIMARY (close glyph)
 
 /** Default MaterialCommunityIcons glyph for a scene object kind, matching
