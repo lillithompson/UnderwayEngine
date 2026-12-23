@@ -6,6 +6,7 @@ import { makeBlankComposition } from '@/editor/blankComposition';
 import { installSessionHost } from '@/editor/sessionHost';
 import {
   buildGroupSelectedMulti,
+  buildManipulateNodes,
   buildPlacePhotoPlaceholder,
   buildPlaceShape,
   buildResizeNodes,
@@ -13,6 +14,7 @@ import {
   buildToggleLock,
   buildToggleLockGroup,
   canResizeMultiSelection,
+  canTurnUnit,
   commitEntry,
   createEditorSession,
   resolveMultiSelectionBox,
@@ -111,6 +113,34 @@ describe('selectionRoots — what a gesture actually moves', () => {
       expect(canResizeMultiSelection(both.state, [aId, bId])).toBe(false);
       const pinned = commitEntry(locked, buildToggleLockGroup(locked.state, groupId)!);
       expect(canResizeMultiSelection(pinned.state, [aId, bId])).toBe(false);
+    } finally { installSessionHost(null); }
+  });
+
+  test('a group whose only locked member rides it turns whole, by a free angle, and is offered the turn', () => {
+    const { session, aId, bId, imgId } = scene();
+    expect(canTurnUnit(session.state, [])).toBe(false);
+    expect(canTurnUnit(session.state, [aId, imgId])).toBe(true);
+    const { session: s, groupId } = grouped(session, [aId, bId]);
+    const locked = commitEntry(s, buildToggleLock(s.state, aId)!);
+    expect(canTurnUnit(locked.state, [aId, bId])).toBe(false);
+    installSessionHost({ nodes: { ridesGroup: (node) => node.id === aId } });
+    try {
+      expect(canTurnUnit(locked.state, [aId, bId])).toBe(true);
+      expect(canTurnUnit(locked.state, [aId, bId, imgId])).toBe(true);
+      const se = buildManipulateNodes(locked.state, [aId, bId], 1, 30)!;
+      expect(se.entry).toHaveLength(1);
+      expect(se.entry[0]).toMatchObject({ op: 'setTransform', nodeId: groupId });
+      const next = commitEntry(locked, se);
+      expect(worldTurnDeg(next.state, aId)).toBeCloseTo(30, 9);
+      expect(worldTurnDeg(next.state, bId)).toBeCloseTo(30, 9);
+      // Its group not selected whole, it would be left behind: refused, as its corners are.
+      expect(canTurnUnit(locked.state, [aId])).toBe(false);
+      expect(canTurnUnit(locked.state, [aId, imgId])).toBe(false);
+      // A member locked beside it, or the group itself, refuses as ever.
+      const both = commitEntry(locked, buildToggleLock(locked.state, bId)!);
+      expect(canTurnUnit(both.state, [aId, bId])).toBe(false);
+      const pinned = commitEntry(locked, buildToggleLockGroup(locked.state, groupId)!);
+      expect(canTurnUnit(pinned.state, [aId, bId])).toBe(false);
     } finally { installSessionHost(null); }
   });
 

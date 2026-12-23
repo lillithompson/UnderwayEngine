@@ -109,6 +109,7 @@ import {
   marqueeHitIds,
   resolveMultiSelectionBox,
   resolveMultiSelectionFrame,
+  canTurnUnit,
   canTwoPointerManipulate,
   buildMoveNodes,
   isHostId,
@@ -4965,8 +4966,8 @@ export function CanvasSurface({
     // and two fingers on line art seldom both land on ink, so a twist gated
     // on both hitting a member never opened — and a loose multi-selection,
     // whose members share no group, never had a path here at all. Gated on
-    // EVERY member being two-finger manipulable: a unit holding a figure or
-    // a locked node has no whole-unit transform, and rotating one member
+    // the unit turning WHOLE (canTurnUnit): one holding a figure or a node
+    // locked in place has no whole-unit transform, and rotating one member
     // out of it would break the very unity the selection promises, so the
     // gesture falls through to the camera pinch instead. `sel` is the
     // restored pre-press selection (see above), so a press that had just
@@ -5000,13 +5001,10 @@ export function CanvasSurface({
       return selectionBoxHitsCell(unit.grip, unit.angleDeg, cell.cellX, cell.cellY);
     };
     if (unit && insideUnit(a) && insideUnit(b)) {
-      const s = stateRef.current;
-      // A host's own item turns and moves with the unit as a shape does,
-      // and the scene's questions do not apply to it: it is not a node, so
-      // `canTwoPointerManipulate` (which resolves through `findItem`) can
-      // only say no. Its own lock is the adapter's and is read by the
-      // builders (`isHostItemLocked`).
-      if (unit.ids.every((id) => isHostId(id) || canTwoPointerManipulate(s, id))) {
+      // A host's own item turns with the unit as a shape does, and so does a
+      // locked node the host says rides its group; a node locked in place
+      // refuses for them all.
+      if (canTurnUnit(stateRef.current, unit.ids)) {
         gestureRef.current = {
           mode: 'multiManipulate', ids: [...unit.ids], box: unit.box, angleDeg: unit.angleDeg,
           aId, bId, accumDeg: 0, lastPairDeg: pairAngleDeg(a, b), deltaDeg: 0,

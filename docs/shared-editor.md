@@ -1221,7 +1221,9 @@ first, then the pointer bump in each app).
    `selectionUnitIds`, which IS `groupSelectionIds` with no items adapter
    installed and the whole unit with one. The twist's gate asks
    `isHostId(id) || canTwoPointerManipulate(s, id)`, because a host item is
-   not a scene node and the scene's question resolves through `findItem`:
+   not a scene node and the scene's question resolves through `findItem`
+   (both are asked inside `editorSession.canTurnUnit` now, which lets a
+   locked node that rides its group turn with it):
    `isHostId` is exported for those sites rather than four copies of
    `sessionHost().items?.isHostId(id) ?? false`. `beforePick` is wired into
    a `pressFrontPickRef` four things read. `previewSelectionEntry` is

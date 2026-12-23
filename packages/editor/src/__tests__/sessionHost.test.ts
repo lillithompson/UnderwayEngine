@@ -872,7 +872,8 @@ describe('the shared canvas hands its session’s hostDoc to every multi builder
   test('a host item twists with the unit, where the scene’s own question cannot answer', () => {
     // A host item is not a scene node: `canTwoPointerManipulate` resolves
     // through `findItem` and can only say no, which would refuse the
-    // twist of any unit holding one (DrawBot's bug 3d02c7d5).
-    expect(code).toContain('unit.ids.every((id) => isHostId(id) || canTwoPointerManipulate(s, id))');
+    // twist of any unit holding one (DrawBot's bug 3d02c7d5). So the canvas
+    // asks of the whole unit (`canTurnUnit`), which a host item never refuses.
+    expect(code).toContain('if (canTurnUnit(stateRef.current, unit.ids)) {');
   });
 });

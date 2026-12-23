@@ -260,8 +260,9 @@ export interface HostNodeRules {
    * member stays put; a group whose only locked members are these moves
    * whole, theirs with it (transformGestures.selectionRoots), and so has the
    * corner handles a group of unlocked things has
-   * (editorSession.canResizeMultiSelection). Never moved on its own account:
-   * alone in a selection it is as locked as any.
+   * (editorSession.canResizeMultiSelection) and turns by two fingers and by
+   * the Rotate slider as one does (editorSession.canTurnUnit). Never moved on
+   * its own account: alone in a selection it is as locked as any.
    */
   ridesGroup?(node: SceneNode): boolean;
   /**

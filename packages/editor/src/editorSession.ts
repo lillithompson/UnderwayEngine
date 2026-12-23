@@ -6345,7 +6345,7 @@ export function buildRotateSelectedMulti<TDoc = undefined>(
  * the delta, and orbit the shared centre — the same rigid-root-transform
  * model as {@link buildRotateSelectedMulti}, generalized to a continuous
  * angle plus a pinch factor. Locked members and figures are skipped (callers
- * gate whole groups on canTwoPointerManipulate).
+ * gate whole units on {@link canTurnUnit}).
  */
 export function buildManipulateNodes<TDoc = undefined>(
   state: CompositionState,
@@ -6426,22 +6426,51 @@ export function buildResizeNodes<TDoc = undefined>(
  * The same gate draws the corner handles and accepts the grab, so the
  * affordance is never shown where the drag would be refused.
  *
- * A locked member refuses, but for one the host says rides its group
- * (sessionHost.ts `HostNodeRules.ridesGroup`), in a group that is selected
- * whole: {@link selectionRoots} lifts that group with the member in it, so
- * the drag takes all of it, exactly as a move does.
+ * A locked member refuses, but for one that rides its group
+ * ({@link movesAsUnit}).
  */
 export function canResizeMultiSelection(
   state: CompositionState,
   ids: readonly string[],
 ): boolean {
-  if (ids.length < 2) return false;
+  return ids.length >= 2 && movesAsUnit(state, ids);
+}
+
+/**
+ * Can this unit be turned by a free angle: a group or a multi-selection, or
+ * a host's lone item (canvasTwist.ts `resolveTwistUnit`)? The one gate of
+ * the two-finger twist and of a host's Rotate slider, so neither is ever
+ * offered where the other is refused. {@link buildManipulateNodes} is what
+ * both commit.
+ *
+ * It is {@link canTwoPointerManipulate} asked of every member, but for a
+ * locked one that rides its group ({@link movesAsUnit}): it turns with the
+ * group, exactly as it moves and is resized with it.
+ */
+export function canTurnUnit(state: CompositionState, ids: readonly string[]): boolean {
+  return ids.length > 0 && movesAsUnit(state, ids, isFrameBackdrop);
+}
+
+/**
+ * Would a gesture on this selection take every member of it? No figure, none
+ * the caller `refuses`, and nothing locked in place. A host item never
+ * refuses: its own lock is the adapter's, and the builders read it.
+ *
+ * A locked member refuses, but for one the host says rides its group
+ * (sessionHost.ts `HostNodeRules.ridesGroup`), in a group that is selected
+ * whole: {@link selectionRoots} lifts that group with the member in it, so
+ * the gesture takes all of it, exactly as a move does.
+ */
+function movesAsUnit(
+  state: CompositionState,
+  ids: readonly string[],
+  refuses?: (state: CompositionState, id: string) => boolean,
+): boolean {
   const locked: string[] = [];
   for (const id of ids) {
-    // A host item moves with the box, never grows: it never refuses.
     if (isHostId(id)) continue;
     const ref = findItem(state, id);
-    if (!ref || ref.kind === 'figure') return false;
+    if (!ref || ref.kind === 'figure' || refuses?.(state, id)) return false;
     if (isItemLocked(state, id)) locked.push(id);
   }
   if (locked.length === 0) return true;
