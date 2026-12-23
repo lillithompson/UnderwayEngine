@@ -10,7 +10,7 @@ import {
   clearSessionHost, installSessionHost, sessionHost,
 } from '../sessionHost';
 import {
-  buildAlignSelectedMulti, buildApplyColor, buildDuplicateSelected, buildPaintStroke, buildDuplicateSelectedMulti,
+  buildAlignSelectedMulti, buildApplyColor, buildApplyColorMulti, buildDuplicateSelected, buildPaintStroke, buildDuplicateSelectedMulti,
   buildGroupSelectedMulti, buildMoveNodes, buildPlaceShape, buildRemoveSelectedMulti,
   buildResizeNodes, buildRotateSelectedMulti, buildToggleHostItemLock, buildToggleLockMulti,
   buildUngroupSelectedMulti, canMergeSelectedMulti, commit, commitEntry, copyRunName,
@@ -605,6 +605,40 @@ describe('the host’s rules about nodes of its own', () => {
     // An ordinary shape is untouched by the rule.
     expect(selectionTakesAlpha(s.state, r)).toBe(true);
     expect(buildApplyColor(s.state, r, { r: 7, g: 0, b: 0 })!.entry[0].op).not.toBe('renameSVG');
+  });
+
+  test('a colour over several nodes whose colour is in the host’s document is one step of all their halves', () => {
+    // Each badge answers with a host op and no scene op: the colour is the document's.
+    const nodes: HostNodeRules = {
+      ...RULES,
+      colorTarget: (state, id) => (isBadge(state, id)
+        ? { apply: (_scope, color) => ({ entry: [], hostOps: { kind: 'add', n: color.r } }), current: () => BADGE_INK }
+        : null),
+    };
+    const join: HostOps<Doc, Op>['join'] = (a, b) => (a.kind === 'add' && b.kind === 'add' ? { kind: 'add', n: a.n + b.n } : a);
+    installSessionHost({ ops: { ...OPS, join }, nodes });
+    let s = newSession();
+    let a: string, b: string, r: string;
+    [s, a] = placeBadge(s, 0);
+    [s, b] = placeBadge(s, 10);
+    [s, r] = placeRect(s, 20, 20);
+    const steps = s.undoStack.length;
+
+    const badges = buildApplyColorMulti(s.state, [a, b], { r: 7, g: 0, b: 0 })!;
+    expect(badges).toEqual({ entry: [], hostOps: { kind: 'add', n: 14 } });
+    const done = commitEntry(s, badges);
+    expect([done.hostDoc.count, done.undoStack.length]).toEqual([14, steps + 1]);
+    expect(undo(done).hostDoc.count).toBe(0);
+    // With a node of the engine's own among them, both halves are on the step.
+    const all = buildApplyColorMulti(s.state, [a, r, b], { r: 7, g: 0, b: 0 })!;
+    expect([all.hostOps, all.entry.length > 0]).toEqual([{ kind: 'add', n: 14 }, true]);
+    // One alone needs no joining, and nothing of the host's is no half at all.
+    expect(buildApplyColorMulti(s.state, [r], { r: 7, g: 0, b: 0 })).not.toHaveProperty('hostOps');
+
+    // A host that never said how two of them join is told, and no half is lost.
+    installSessionHost({ ops: OPS, nodes });
+    expect(buildApplyColorMulti(s.state, [a], { r: 7, g: 0, b: 0 })!.hostOps).toEqual({ kind: 'add', n: 7 });
+    expect(() => buildApplyColorMulti(s.state, [a, b], { r: 7, g: 0, b: 0 })).toThrow('joins none');
   });
 
   test('the Color brush skips the host’s nodes in the svg pass and writes them through the host’s pass', () => {

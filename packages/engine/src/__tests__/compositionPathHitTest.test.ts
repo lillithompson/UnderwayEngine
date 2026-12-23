@@ -4,6 +4,7 @@ import {
   svgPathHitsPoint,
   brushHitsSegments,
   computeHitToleranceCells,
+  edgeWinding,
   pointInClosedPath,
 } from '../compositionPathHitTest';
 import { CurveSegment, PathSegment, SVGObject } from '../types';
@@ -435,6 +436,27 @@ describe('computeHitToleranceCells', () => {
 });
 
 // ── pointInClosedPath ─────────────────────────────────────────────────
+
+describe('edgeWinding', () => {
+  /** The winding of a loop of points round (px, py). */
+  const round = (loop: readonly [number, number][], px: number, py: number): number => (
+    loop.reduce((sum, [x, y], i) => { const [bx, by] = loop[(i + 1) % loop.length]; return sum + edgeWinding(x, y, bx, by, px, py); }, 0)
+  );
+  const square: [number, number][] = [[0, 0], [4, 0], [4, 4], [0, 4]];
+
+  test('sums round a loop to what it winds about a point: one inside, none outside, the other sign the other way round', () => {
+    expect([round(square, 2, 2), round(square, 5, 2), round(square, -1, 2), round(square, 2, 5)]).toEqual([1, 0, 0, 0]);
+    expect(round([...square].reverse(), 2, 2)).toBe(-1);
+    // A hole the other way round is outside: the two cancel.
+    const hole: [number, number][] = [[1, 1], [1, 3], [3, 3], [3, 1]];
+    expect(round(square, 2, 2) + round(hole, 2, 2)).toBe(0);
+  });
+
+  test('counts a corner the ray runs through once', () => {
+    const diamond: [number, number][] = [[2, 0], [4, 2], [2, 4], [0, 2]];
+    expect([round(diamond, 2, 2), round(diamond, -1, 2), round(diamond, 5, 2)]).toEqual([1, 0, 0]);
+  });
+});
 
 describe('pointInClosedPath', () => {
   const square: PathSegment[] = [

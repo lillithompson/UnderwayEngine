@@ -415,6 +415,15 @@ function hostRevert<TDoc, TOps>(doc: TDoc, ops: TOps): TDoc {
   if (!host) throw new Error('editorSession: an entry carries hostOps but no session host is installed');
   return host.revert(doc, ops);
 }
+/** Two host halves as one step's. A host whose nodes answer a press with
+ *  host ops says how they join; one that does not would lose the second. */
+function hostJoin(a: unknown, b: unknown): unknown {
+  if (a == null) return b;
+  if (b == null) return a;
+  const join = sessionHost().ops?.join;
+  if (!join) throw new Error('editorSession: a press made two host halves and the session host joins none');
+  return join(a, b);
+}
 
 /**
  * Push an entry the caller has ALREADY APPLIED to the composition (DrawBot's
@@ -6266,13 +6275,16 @@ export function buildForEachNode(
 ): SessionEntry | null {
   let cur = state;
   const entry: CompUndoOp[] = [];
+  let hostOps: unknown = null;
   for (const id of ids) {
     const se = builder(cur, id);
     if (!se) continue;
     entry.push(...se.entry);
     cur = applyCompOps(cur, se.entry);
+    hostOps = hostJoin(hostOps, se.hostOps);
   }
-  return entry.length > 0 ? { entry } : null;
+  if (entry.length === 0 && hostOps == null) return null;
+  return { entry, ...(hostOps != null ? { hostOps } : {}) };
 }
 
 /** Move every (unlocked) selected node by the same delta, as one undo entry —

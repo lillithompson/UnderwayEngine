@@ -54,6 +54,11 @@ export interface HostOps<TDoc, TOps> {
   apply(doc: TDoc, ops: TOps): TDoc;
   /** …and before them (undo). */
   revert(doc: TDoc, ops: TOps): TDoc;
+  /** Two records made over one document, each of something else in it, as
+   *  the one record a step carries: a press that writes several of the
+   *  host's nodes at once (`HostColorTarget.apply` over a selection). Left
+   *  out by a host none of whose nodes answers with host ops. */
+  join?(a: TOps, b: TOps): TOps;
 }
 
 /** One selectable thing the host's document holds — what the session needs
@@ -179,10 +184,11 @@ export interface HostPaintTargets {
    *  changed. */
   commit(state: CompositionState): CompUndoEntry;
   /** The HOST op committing what the stroke changed in the host's own
-   *  document (`SessionEntry.hostOps`), for a pass over its items
-   *  (`HostItems.paintTargets`): their colour is in no scene op. Null
-   *  when nothing changed; absent for a pass whose writes are all scene
-   *  ops. */
+   *  document (`SessionEntry.hostOps`): for a pass over its items
+   *  (`HostItems.paintTargets`), whose colour is in no scene op, and for
+   *  one over nodes whose colour that document keeps. Asked after `commit`.
+   *  Null when nothing changed; absent for a pass whose writes are all
+   *  scene ops. */
   commitHost?(): unknown;
   /** Show the host's nodes as the release would leave them, after a dab.
    *  The canvas's own preview is an overlay laid over the object, which a

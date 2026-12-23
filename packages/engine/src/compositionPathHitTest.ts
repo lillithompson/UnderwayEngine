@@ -426,20 +426,21 @@ export function getFlattenedClosedPath(
   return outer;
 }
 
+/** How the edge between (xi,yi) and (xj,yj) of a polygon crosses the rightward
+ *  ray from (px,py): 1 upward, -1 downward, 0 not at all. The sum round its
+ *  loops is a region's winding there, for a caller whose points are in no
+ *  segment (an app's own paths under a brush). */
+export function edgeWinding(xi: number, yi: number, xj: number, yj: number, px: number, py: number): number {
+  if (yi <= py) return yj > py && (xj - xi) * (py - yi) - (px - xi) * (yj - yi) > 0 ? 1 : 0;
+  return yj <= py && (xj - xi) * (py - yi) - (px - xi) * (yj - yi) < 0 ? -1 : 0;
+}
+
 /** Signed winding contribution of one flat polygon at (px,py). */
 function polygonWinding(poly: Float64Array, px: number, py: number): number {
   const n = poly.length / 2;
   let winding = 0;
   for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = poly[2 * i], yi = poly[2 * i + 1];
-    const xj = poly[2 * j], yj = poly[2 * j + 1];
-    // Count signed crossings of the rightward ray from (px,py): an upward
-    // edge crossing it adds +1, a downward edge subtracts 1.
-    if (yi <= py) {
-      if (yj > py && (xj - xi) * (py - yi) - (px - xi) * (yj - yi) > 0) winding++;
-    } else if (yj <= py && (xj - xi) * (py - yi) - (px - xi) * (yj - yi) < 0) {
-      winding--;
-    }
+    winding += edgeWinding(poly[2 * i], poly[2 * i + 1], poly[2 * j], poly[2 * j + 1], px, py);
   }
   return winding;
 }
