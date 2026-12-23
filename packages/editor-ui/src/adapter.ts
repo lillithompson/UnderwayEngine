@@ -50,10 +50,11 @@ export type HostRowModel =
   | { kind: 'fade'; key: string; label: string; value: number; color: RGBLike; from?: RGBLike }
   /** A line's Width and Dash — the Border page's rows pointed at a line of
    *  the host's own (a bot's pen), with no Position (a pen has no inside
-   *  to align to) and, given a colour, the hue row under Dash. Reports
+   *  to align to) and, given a colour, the hue row under them. A line the
+   *  host never dashes leaves `dash` out, and has no Dash row. Reports
    *  through `onStroke`, and the colour through `onColor` / `onPickColor`
    *  under this row's key. */
-  | { kind: 'stroke'; key: string; width: number; dash: number; color?: RGBLike }
+  | { kind: 'stroke'; key: string; width: number; dash?: number; color?: RGBLike }
   /** A line of ACTIONS, each a press the host answers (`onAction`) —
    *  Redraw, New from this one, Match design. Words, not icons, unless an
    *  option names one. */
@@ -161,7 +162,7 @@ export interface HostPagesModel {
   onColor?(page: string, key: string, color: RGBLike, committed: boolean): void;
   /** A hue row's trailing circle: open the host's full picker on it. */
   onPickColor?(page: string, key: string): void;
-  /** A stroke row's Width or Dash moved. */
+  /** A stroke row's Width or Dash moved. No `dash` from a row with none. */
   onStroke?(page: string, key: string, patch: { width?: number; dash?: number }, committed: boolean): void;
   /** An actions row's press: which option. */
   onAction?(page: string, key: string, value: string): void;

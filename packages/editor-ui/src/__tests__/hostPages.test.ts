@@ -68,6 +68,23 @@ describe('the panel’s own Opacity rows on a host page (the slider’s checker,
   });
 });
 
+describe('a line a host never dashes (the stroke row with no dash)', () => {
+  const BORDER = read('components', 'BorderBar.tsx');
+
+  it('leaves its dash out, and has no Dash row', () => {
+    expect(ADAPTER).toContain("| { kind: 'stroke'; key: string; width: number; dash?: number; color?: RGBLike }");
+    expect(BAR).toContain('showDash={row.dash !== undefined}');
+    expect(BORDER).toContain('{showDash ? (');
+    expect(BORDER).toContain('showDash = true');
+  });
+
+  it('reports its Width alone, and a dashed one both, from the one bar', () => {
+    expect(BAR).toContain('row.dash === undefined ? { width } : { width, dash }');
+    // A page of rows lays the very row an element of a host's does.
+    expect(BAR.match(/<BorderBar/g)).toHaveLength(1);
+  });
+});
+
 describe('a line of words on a host page (the note row)', () => {
   it('is declared with the lines its host wrote it to fill, and a warning tone', () => {
     expect(ADAPTER).toContain("| { kind: 'note'; key: string; text: string; lines?: number; tone?: 'warn' }");

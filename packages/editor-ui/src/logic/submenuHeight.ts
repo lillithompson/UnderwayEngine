@@ -353,18 +353,22 @@ export function hostPageOfSubmenu(key: SubmenuKey): string | null {
  *  missing one falls back to the shortest reading, which is what an unopened
  *  page of that kind would render. */
 /** A host page's row as its height counts it: its kind, for a stroke row
- *  whether it carries the hue row under Dash, and for a note the lines its
- *  host gave it. */
+ *  whether it carries the hue row and whether it goes without Dash, and for a
+ *  note the lines its host gave it. */
 export interface HostRowShape {
   kind: HostRowModel['kind'];
   colored?: boolean;
+  dashless?: boolean;
   lines?: number;
 }
 
 /** `row`'s shape for its height, counted from the very model it renders. */
 export function hostRowShape(row: HostRowModel): HostRowShape {
   if (row.kind === 'note') return { kind: row.kind, lines: row.lines ?? 1 };
-  return { kind: row.kind, colored: row.kind === 'stroke' && !!row.color };
+  return {
+    kind: row.kind, colored: row.kind === 'stroke' && !!row.color,
+    ...(row.kind === 'stroke' && row.dash === undefined ? { dashless: true } : null),
+  };
 }
 
 /** A host page as its height counts it: the shapes of its rows, or the
@@ -731,6 +735,12 @@ export function hostPageHeight(page: HostPageShape | undefined): number {
   return contentArea(hostRowHeights(page.rows));
 }
 
+/** How high some host rows stand one under another: what a host's own
+ *  element that draws the panel's rows says it is (`HostPage.element`). */
+export function hostRowsHeight(rows: readonly HostRowModel[]): number {
+  return stack(hostRowHeights(rows.map(hostRowShape)));
+}
+
 /** Each host row's height by its kind: a stroke row is the Border page's
  *  Width and Dash sliders, and its hue row when it carries a colour; a
  *  hue row, a fade row and a slider stand alike; an actions row is a
@@ -740,7 +750,7 @@ export function hostRowHeights(rows: readonly HostRowShape[]): number[] {
   for (const row of rows) {
     switch (row.kind) {
       case 'slider': case 'color': case 'fade': out.push(ROW_SLIDER); break;
-      case 'stroke': out.push(ROW_SLIDER, ROW_SLIDER, ...(row.colored ? [ROW_SLIDER] : [])); break;
+      case 'stroke': out.push(ROW_SLIDER, ...(row.dashless ? [] : [ROW_SLIDER]), ...(row.colored ? [ROW_SLIDER] : [])); break;
       case 'switch': out.push(ROW_SWITCH); break;
       case 'cards': out.push(ROW_CARDS); break;
       case 'swatchStates': out.push(ROW_SWATCH_STATES); break;

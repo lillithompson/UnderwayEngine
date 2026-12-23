@@ -1,11 +1,12 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import {
-  BAR_CUSHION, CONTENT_PAD, editSheetHeight, HINT_HEIGHT, hostPageOfSubmenu, hostRowShape,
+  BAR_CUSHION, CONTENT_PAD, editSheetHeight, HINT_HEIGHT, hostPageOfSubmenu, hostRowShape, hostRowsHeight,
   hostSubmenu, NOTE_LINE, pageIsWelled, ROW_GAP, ROW_PILL, ROW_SEGMENTED, ROW_SLIDER, SHADOW_PAD_SIZE,
   SHEET_CONTENT_TOP, SHEET_EDGE_CLEAR, SHEET_PAD_BOTTOM, SHEET_PAD_TOP, SHEET_REMOVE, SHEET_TABS,
   sheetBottomInset, SLIDER_CONTROL, SLIDER_LABEL, SLIDER_LABEL_GAP, submenuHeight, SubmenuKey,
 } from '../logic/submenuHeight';
+import type { HostRowModel } from '../adapter';
 import { svgStrokeRows } from '../logic/svgEdit';
 
 /** The content area's chrome around any page: its padding and the cushion. */
@@ -307,6 +308,25 @@ describe('a host page', () => {
     expect(hostRowShape({ kind: 'slider', key: 'k', label: 'K', value: 0.5, readout: '1' })).toEqual({ kind: 'slider', colored: false });
     expect(hostRowShape({ kind: 'stroke', key: 'pen', width: 1, dash: 0 })).toEqual({ kind: 'stroke', colored: false });
     expect(hostRowShape({ kind: 'stroke', key: 'pen', width: 1, dash: 0, color: { r: 0, g: 0, b: 0 } })).toEqual({ kind: 'stroke', colored: true });
+    expect(hostRowShape({ kind: 'stroke', key: 'pen', width: 1 })).toEqual({ kind: 'stroke', colored: false, dashless: true });
+  });
+
+  it('counts no Dash for a stroke row that has none', () => {
+    const page = (row: { colored?: boolean; dashless?: boolean }) => submenuHeight('host:pen', { hostPage: { rows: [{ kind: 'stroke', ...row }] } });
+    // Width and Color stand as high as Width and Dash, and Width alone a row less.
+    expect(page({ colored: true, dashless: true })).toBe(page({}));
+    expect(page({}) - page({ dashless: true })).toBe(page({ colored: true }) - page({}));
+  });
+
+  it('says how high some rows stand by themselves, for a host’s element that draws them', () => {
+    const rows: HostRowModel[] = [
+      { kind: 'note', key: 'n', text: 'Words.' },
+      { kind: 'stroke', key: 'pen', width: 1, color: { r: 0, g: 0, b: 0 } },
+      { kind: 'actions', key: 'back', options: [{ value: 'back', label: 'Back' }] },
+    ];
+    // Boxed as an element, they are the page the same rows are.
+    expect(submenuHeight('host:pen', { hostPage: { elementHeight: hostRowsHeight(rows) } }))
+      .toBe(submenuHeight('host:pen', { hostPage: { rows: rows.map(hostRowShape) } }));
   });
 
   it('is routed under its own key, prefixed so it can never collide with the panel’s pages', () => {

@@ -60,7 +60,7 @@ export function RadiusRow({ cornerRadius, onCornerRadius }: {
 }
 
 export function BorderBar({
-  border, showPosition = true, labelPosition = true, color, onColor, onOpenColorPicker, onChange, onCommit,
+  border, showPosition = true, showDash = true, labelPosition = true, color, onColor, onOpenColorPicker, onChange, onCommit,
 }: {
   border: BorderModel;
   /** The line's own colour, shown as a hue row under Dash. Given with
@@ -72,6 +72,9 @@ export function BorderBar({
   /** Render the Position row. Off for a selection with no inside to align a
    *  stroke to (an open path: line, arc, freehand stroke). */
   showPosition?: boolean;
+  /** Render the Dash row. Off for a line of a host's own that is never
+   *  dashed. */
+  showDash?: boolean;
   /** Keep the Position row's label column. Off on both pages that draw
    *  the row — a shape's Stroke and an image's Border — since Inside /
    *  Center / Outside name themselves; the label is left as an option
@@ -98,17 +101,19 @@ export function BorderBar({
           }, true),
         }}
       />
-      <SliderRow
-        label="Dash"
-        value={border.dash / MAX_DASH}
-        apply={(t, c) => set({ dash: Math.round(t * MAX_DASH) }, c)}
-        // The dash is a whole step (0 = solid … MAX_DASH = dots), so the box
-        // shows the step, not a percent of the track.
-        readout={{
-          text: String(Math.round(border.dash)),
-          commit: (n) => set({ dash: Math.round(Math.min(Math.max(n, 0), MAX_DASH)) }, true),
-        }}
-      />
+      {showDash ? (
+        <SliderRow
+          label="Dash"
+          value={border.dash / MAX_DASH}
+          apply={(t, c) => set({ dash: Math.round(t * MAX_DASH) }, c)}
+          // The dash is a whole step (0 = solid … MAX_DASH = dots), so the box
+          // shows the step, not a percent of the track.
+          readout={{
+            text: String(Math.round(border.dash)),
+            commit: (n) => set({ dash: Math.round(Math.min(Math.max(n, 0), MAX_DASH)) }, true),
+          }}
+        />
+      ) : null}
       {/* …then its colour, on the slider's own proportions: the hue wheel
           along the track, the colour under the thumb, and the circle at the
           end opening the full picker for saturation, brightness and alpha.

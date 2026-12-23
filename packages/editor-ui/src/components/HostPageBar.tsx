@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import type { HostPage, HostPagesModel, HostRowModel } from '../adapter';
+import type { BorderModel, HostPage, HostPagesModel, HostRowModel } from '../adapter';
 import {
   PANEL_INK, PANEL_INK_LABEL, PANEL_SHEET_BG, PANEL_SHEET_BORDER, PANEL_TRACK, STATE_ACTIVE,
 } from '../theme';
@@ -46,16 +46,7 @@ export function HostPageBar({ page, model }: { page: HostPage; model: HostPagesM
     if (row.kind === 'stroke') {
       flush();
       parts.push(
-        <BorderBar
-          key={row.key}
-          border={{ width: row.width, dash: row.dash, position: 'center', color: row.color ?? { r: 0, g: 0, b: 0 } }}
-          showPosition={false}
-          color={row.color}
-          onColor={row.color ? (c, committed) => model.onColor?.(page.key, row.key, c, committed) : undefined}
-          onOpenColorPicker={row.color ? () => model.onPickColor?.(page.key, row.key) : undefined}
-          onChange={(b) => model.onStroke?.(page.key, row.key, { width: b.width, dash: b.dash }, false)}
-          onCommit={(b) => model.onStroke?.(page.key, row.key, { width: b.width, dash: b.dash }, true)}
-        />,
+        <HostRow key={row.key} row={row} page={page.key} model={model} />,
       );
       continue;
     }
@@ -65,6 +56,11 @@ export function HostPageBar({ page, model }: { page: HostPage; model: HostPagesM
   if (parts.length === 0) return <BarBody>{null}</BarBody>;
   return <>{parts}</>;
 }
+
+/** What a stroke row's bar reports: its Width, and its Dash where it has one. */
+const strokePatch = (row: Extract<HostRowModel, { kind: 'stroke' }>, { width, dash }: BorderModel): { width: number; dash?: number } => (
+  row.dash === undefined ? { width } : { width, dash }
+);
 
 /** One row of a host page, by its kind. `page` is the key the row's edits
  *  are reported under. */
@@ -120,17 +116,18 @@ export function HostRow({ row, page, model }: { row: HostRowModel; page: string;
         />
       );
     case 'stroke':
-      // A stroke row is a bar of its own (HostPageBar lays it between the
-      // bodies); asked for as a row, it is its Width and Dash alone.
+      // A stroke row is a bar of its own, which HostPageBar lays between
+      // the bodies.
       return (
         <BorderBar
-          border={{ width: row.width, dash: row.dash, position: 'center', color: row.color ?? { r: 0, g: 0, b: 0 } }}
+          border={{ width: row.width, dash: row.dash ?? 0, position: 'center', color: row.color ?? { r: 0, g: 0, b: 0 } }}
           showPosition={false}
+          showDash={row.dash !== undefined}
           color={row.color}
           onColor={row.color ? (c, committed) => model.onColor?.(page, row.key, c, committed) : undefined}
           onOpenColorPicker={row.color ? () => model.onPickColor?.(page, row.key) : undefined}
-          onChange={(b) => model.onStroke?.(page, row.key, { width: b.width, dash: b.dash }, false)}
-          onCommit={(b) => model.onStroke?.(page, row.key, { width: b.width, dash: b.dash }, true)}
+          onChange={(b) => model.onStroke?.(page, row.key, strokePatch(row, b), false)}
+          onCommit={(b) => model.onStroke?.(page, row.key, strokePatch(row, b), true)}
         />
       );
     case 'actions':
