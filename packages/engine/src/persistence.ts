@@ -479,6 +479,12 @@ interface CompMetaLegacy {
 
 // Write-through cache so a load that races an in-flight save always sees
 // the latest composition metadata (the IndexedDB write is async).
+// An entry lives only while its save is in flight: once the write has
+// landed the store answers the same, and a page's JSON kept here for the
+// rest of the session is the page twice (a grown fractal page's is some
+// 38 million characters, about 38 MB of script heap on the phone, in
+// DrawBots' fractal device pass of 2026-12-22). A write that fails
+// keeps its entry, so a load still sees what was meant to be stored.
 // Stored on `globalThis` to guarantee a single shared instance even when
 // the module is duplicated across lazy-loaded chunks.
 function _getCompMetaCache(): Map<string, string> {
@@ -784,8 +790,13 @@ async function writeCompositionState(
     hostChunks: serializeHostChunksForMeta(state.hostChunks),
   };
   const json = JSON.stringify(meta);
-  _getCompMetaCache().set(compMetaKey(state.id), json);
-  await storage.setItem(compMetaKey(state.id), json);
+  const key = compMetaKey(state.id);
+  const cache = _getCompMetaCache();
+  cache.set(key, json);
+  await storage.setItem(key, json);
+  // Landed. A later save that has replaced the entry is still in flight,
+  // and its own landing lets it go.
+  if (cache.get(key) === json) cache.delete(key);
 }
 
 export async function loadCompositionState(
