@@ -18,6 +18,8 @@
  *   .claude/skills/uw-ship/SKILL.md   a stub that follows tooling/skills/ship.md
  *   .claude/skills/build-ux-flow/SKILL.md   a stub that follows
  *                                  tooling/skills/build-ux-flow.md
+ *   .claude/skills/create-review-board/SKILL.md   a stub that follows
+ *                                  tooling/skills/create-review-board.md
  *   .github/workflows/submodule-pointer-check.yml
  *   package.json                   the scripts review, review:pending,
  *                                  review:check, ship, check:doc-paths,
@@ -74,6 +76,23 @@ this stub exists to point at (a skill has to live in the project's own
 \`scripts/case_studies/README.md\`.
 `;
 
+const REVIEW_BOARD_STUB = `---
+name: create-review-board
+description: Film the named flows again from current main in the case-study harness and lay every screen out on a Design canvas, the screenshot beside its words, for the owner to comment on for consistency; log what Claude sees and flag it on the board. Only when the user asks, e.g. "/create-review-board the whole making flow on a phone and a desktop".
+argument-hint: <the flows and screens to put on the board, in plain words>
+disable-model-invocation: true
+---
+
+# Create a review board
+
+What to put on the board: **$ARGUMENTS**
+
+Follow \`${TOOLING}/skills/create-review-board.md\` — the shared skill text,
+which this stub exists to point at (a skill has to live in the project's
+own \`.claude/skills/\`). The project's values are in
+\`scripts/case_studies/README.md\`.
+`;
+
 function root() {
   return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 }
@@ -121,6 +140,7 @@ function init(argv, dir = root()) {
   put(dir, '.githooks/pre-push', fs.readFileSync(path.join(__dirname, 'pre-push'), 'utf8'), { mode: 0o755 });
   put(dir, '.claude/skills/uw-ship/SKILL.md', SKILL_STUB);
   put(dir, '.claude/skills/build-ux-flow/SKILL.md', UX_FLOW_STUB);
+  put(dir, '.claude/skills/create-review-board/SKILL.md', REVIEW_BOARD_STUB);
   put(dir, '.github/workflows/submodule-pointer-check.yml',
     fs.readFileSync(path.join(__dirname, 'workflows', 'submodule-pointer-check.yml'), 'utf8'));
   const pkgFile = path.join(dir, 'package.json');
@@ -136,4 +156,4 @@ function init(argv, dir = root()) {
 
 if (require.main === module) process.exitCode = init(process.argv.slice(2));
 
-module.exports = { init, packageJsonWith, SCRIPTS, SKILL_STUB, TOOLING, UX_FLOW_STUB };
+module.exports = { init, packageJsonWith, REVIEW_BOARD_STUB, SCRIPTS, SKILL_STUB, TOOLING, UX_FLOW_STUB };

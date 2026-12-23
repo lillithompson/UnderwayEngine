@@ -20,7 +20,8 @@ none. That is what this replaces.
 | `gates.md` | What the gates are and why |
 | `skills/ship.md` | The `/uw-ship` skill's text; the project's `.claude/skills/uw-ship/SKILL.md` points here |
 | `skills/build-ux-flow.md` | The `/build-ux-flow` skill's text; the project's `.claude/skills/build-ux-flow/SKILL.md` points here |
-| `case_studies/` | What that skill films and builds with: `harness.js` (`createHarness`, headless Chrome over a web build: a phone or an iPad, touched and turnable (`rotate`), or a laptop's or an ultrawide monitor's window, moused, and resizable mid-flow — `DEVICES`; the installed Google Chrome on a Mac, Windows or Linux, or `CAPTURE_CHROME` — `chromePath`), `sheet.js` (contact sheet), `build-writeup.js` and `writeup.template.html` (the published page), `compare-pdf.js` (a flow filmed on several screens at once, side by side in a PDF, a page a state), `jpegs.js` (frames made JPEGs through Chrome, for both), `paths.js` (where the output goes) |
+| `skills/create-review-board.md` | The `/create-review-board` skill's text, the app's screens on a Design canvas for the owner to comment on; the project's `.claude/skills/create-review-board/SKILL.md` points here |
+| `case_studies/` | What those skills film and build with: `harness.js` (`createHarness`, headless Chrome over a web build: a phone or an iPad, touched and turnable (`rotate`), or a laptop's or an ultrawide monitor's window, moused, and resizable mid-flow — `DEVICES`; the installed Google Chrome on a Mac, Windows or Linux, or `CAPTURE_CHROME` — `chromePath`), `sheet.js` (contact sheet), `build-writeup.js` and `writeup.template.html` (the published page), `compare-pdf.js` (a flow filmed on several screens at once, side by side in a PDF, a page a state), `jpegs.js` (frames made JPEGs through Chrome, for both and for a board's uploads), `build-board.js` (a review board's canvas files, from the frames and the words the harness saves beside each, `screenWords`), `paths.js` (where the output goes) |
 | `engine-module.js` | `engineModule(name)`: an engine module (`packages/engine/src/<name>.ts`) compiled to CommonJS and run, for plain-node scripts that should read with the app's code rather than a copy of it — the case studies' frame sizes (`imageHeaderSize.ts`' `pngHeaderSize`), and a project's own scripts. Needs the project's `typescript` dev dependency; serves only imports of engine siblings (`./name`) |
 | `sourceFiles.js` | `sourceFiles(dir, { tests, match })`: the one recursive walk of a tree for its source files, for the tests that read a codebase as text (the engine's scans of the packages, the `.tile` fixture loaders, an app's source pins) and the scripts that must walk the same files those tests do. Plain node, so a script no test run loads reaches it (DrawBots' icon font generator, through its `metro.config.js`); the engine's tests take it through `packages/engine/src/__tests__/sourceFiles.test-utils.ts` and an app gives it a typed face of its own. What a walk leaves out (`node_modules` always, the test side unless asked) is written here, once |
 | `CLAUDE.shared.md` | The rules every project's `CLAUDE.md` imports |
@@ -43,6 +44,8 @@ It writes (and keeps in step, run it again any time):
 - `.claude/skills/uw-ship/SKILL.md` — a stub that follows `skills/ship.md`;
 - `.claude/skills/build-ux-flow/SKILL.md` — a stub that follows
   `skills/build-ux-flow.md`;
+- `.claude/skills/create-review-board/SKILL.md` — a stub that follows
+  `skills/create-review-board.md`;
 - `.github/workflows/submodule-pointer-check.yml`;
 - `package.json` scripts: `review`, `review:pending`, `review:check`,
   `ship`, `check:doc-paths`, `check:clone`, and the
@@ -71,7 +74,8 @@ Then, by hand, once:
 - `scripts/case_studies/`, when the project is going to film flows: a
   `harness.js` calling `createHarness` with its own routes, and a `README.md`
   that holds the values `skills/build-ux-flow.md` lists under "The project's
-  values".
+  values", and the **Review boards** section `skills/create-review-board.md`
+  reads.
 
 A project that copies the submodule guards into its README should point at
 `npm run check:clone` instead.
@@ -89,7 +93,7 @@ Every field is optional; the defaults are in `config.js`.
 | `copySources` | none | A JSON file naming repositories this one copied from: `[{ "name", "repo" (a sibling checkout), "commit" }]` (`gates.md` "Copies") |
 | `reviewerAddendum` | none | A markdown file of the project's own review checks, spliced into `reviewer.md` under "Project rules" |
 | `backendSchema` | `backend/src/validation.ts` | The wire schema a deployed backend shares with the app |
-| `caseStudies` | `../Portfolio/case_studies` | Where `/build-ux-flow`'s frames and writeups go, relative to the repository root. Projects that share a folder give each its own, so their flow names cannot collide |
+| `caseStudies` | `../Portfolio/case_studies` | Where `/build-ux-flow`'s frames and writeups go (`flows/`), and `/create-review-board`'s boards (`boards/`), relative to the repository root. Projects that share a folder give each its own, so their flow names cannot collide |
 | `docPaths.docs` | `["README.md", "CLAUDE.md"]` | The docs `check-doc-paths` reads: the codebase map and the design documents belong here |
 | `docPaths.generated` | adds to `ios`, `dist`, `web-bundle`, `node_modules`, `.expo`, `expo-env.d.ts` | Names correct to write and absent from a clean checkout |
 | `docPaths.prose` | `[]` | Regex strings for the project's words that look like paths and are not: its IndexedDB key prefix (`^myapp:`), its node-name tags (`^(seed\|plant):`) |

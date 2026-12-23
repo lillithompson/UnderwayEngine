@@ -125,11 +125,12 @@ function filmstrip(stop = Infinity) {
   };
 }
 
-/** Delete a flow's old frames before filming. Only the PNGs: the folder also
- *  holds the flow's writeup.json, which a re-capture keeps. */
+/** Delete a flow's old frames before filming: the PNGs and the words each
+ *  was snapped with (`snap`). The folder also holds the flow's writeup.json,
+ *  which a re-capture keeps. */
 function clearFrames(dir) {
   if (!fs.existsSync(dir)) return;
-  for (const f of fs.readdirSync(dir)) if (f.endsWith('.png')) fs.rmSync(path.join(dir, f));
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.png') || f.endsWith('.words.json')) fs.rmSync(path.join(dir, f));
 }
 
 /** What `tap` presses, and what `until` waits for (an input too: a field
@@ -150,6 +151,83 @@ function labelled({ wanted, selector }) {
     return t === wanted && r.width > 0 && r.height > 0 && r.top < innerHeight && r.bottom > 0;
   });
   return els.length ? els : null;
+}
+
+/**
+ * IN THE PAGE: the words a person sees on the screen now, for a review
+ * board's list beside the frame (build-board.js). `shown` is each visible
+ * element's own text (a field's value, or its placeholder when empty) in
+ * reading order, top to bottom and then left to right, in the capitals
+ * its style draws it in; `labels` the
+ * accessible names that say something the screen does not show (an icon
+ * button's); `screen` the viewport in CSS px, the frame's own size. An
+ * element counts when it is on screen, not hidden by its style or an
+ * ancestor's, and not under something else at its middle (a sheet over the
+ * page). Text drawn on a <canvas> has no element and is not in it. Each
+ * text is listed once, where it first comes. Self-contained, as `evaluate`
+ * needs.
+ */
+function screenWords() {
+  const vw = innerWidth;
+  const vh = innerHeight;
+  // An icon font's glyph is a private-use character: a picture, not a word
+  // (an icon button's name is its label).
+  const clean = (s) => (s || '').replace(/[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFF}]/gu, '').replace(/\s+/g, ' ').trim();
+  const hidden = new Map();
+  const isHidden = (e) => {
+    if (!e || !e.tagName || e === document.body) return false;
+    if (hidden.has(e)) return hidden.get(e);
+    const s = getComputedStyle(e);
+    const h = s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0 || isHidden(e.parentElement);
+    hidden.set(e, h);
+    return h;
+  };
+  // What is at an element's middle is it, in it, or around it. A hit test
+  // passes through an element that takes no pointer, so for one of those
+  // whatever is beside it in its parent counts as well (a label over its
+  // own button), but not something from elsewhere (a foot bar over a hint).
+  const onTop = (e, r) => {
+    const x = Math.min(Math.max(r.left + r.width / 2, 0), vw - 1);
+    const y = Math.min(Math.max(r.top + r.height / 2, 0), vh - 1);
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || hit === e || e.contains(hit) || hit.contains(e)) return true;
+    return getComputedStyle(e).pointerEvents === 'none' && !!e.parentElement && e.parentElement !== document.body && e.parentElement.contains(hit);
+  };
+  // Words as they are drawn: a style that sets them in capitals shows them so.
+  const asDrawn = (e, s) => {
+    const t = getComputedStyle(e).textTransform;
+    if (t === 'uppercase') return s.toUpperCase();
+    if (t === 'lowercase') return s.toLowerCase();
+    if (t === 'capitalize') return s.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+    return s;
+  };
+  const shown = [];
+  const labels = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(e.tagName)) continue;
+    const field = e.tagName === 'INPUT' || e.tagName === 'TEXTAREA';
+    const own = field
+      ? clean(e.type === 'password' ? '' : e.value || e.placeholder)
+      : clean([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
+    const label = clean(e.getAttribute('aria-label'));
+    if (!own && !label) continue;
+    const r = e.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw)) continue;
+    if (isHidden(e) || !onTop(e, r)) continue;
+    const at = { x: Math.round(r.left), y: Math.round(r.top) };
+    if (own) shown.push({ text: field ? own : asDrawn(e, own), ...at });
+    if (label && label !== own && label !== clean(e.innerText)) labels.push({ text: label, ...at });
+  }
+  const read = (list) => {
+    const seen = new Set();
+    return list
+      .sort((a, b) => Math.round(a.y / 8) - Math.round(b.y / 8) || a.x - b.x)
+      .filter((w) => !seen.has(w.text) && seen.add(w.text));
+  };
+  const said = read(shown);
+  // A name the screen shows in other capitals says nothing more.
+  const showing = new Set(said.map((w) => w.text.toLowerCase()));
+  return { screen: { width: vw, height: vh }, shown: said, labels: read(labels).filter((w) => !showing.has(w.text.toLowerCase())) };
 }
 
 function createHarness({ rewrites = [], handle = null, signIn = null, web = null } = {}) {
@@ -213,6 +291,8 @@ function createHarness({ rewrites = [], handle = null, signIn = null, web = null
         n += 1;
         const file = path.join(outDir, `${String(n).padStart(2, '0')}-${name}.png`);
         await page.screenshot({ path: file, scale: shot });
+        // The words on it beside it, for a review board (screenWords).
+        fs.writeFileSync(file.replace(/\.png$/, '.words.json'), JSON.stringify(await page.evaluate(screenWords)));
         console.log('snap', path.basename(file));
         return file;
       },
@@ -298,4 +378,4 @@ function createHarness({ rewrites = [], handle = null, signIn = null, web = null
   return { open, filmstrip, clearFrames, ORIGIN };
 }
 
-module.exports = { CHROME, chromePath, DEVICES, ORIGIN, SHOWN, TAPPABLE, clearFrames, createHarness, fileFor, filmstrip, labelled, resized, rotated };
+module.exports = { CHROME, chromePath, DEVICES, ORIGIN, SHOWN, TAPPABLE, clearFrames, createHarness, fileFor, filmstrip, labelled, resized, rotated, screenWords };
