@@ -191,3 +191,25 @@ test('a src that cannot be made is null, like any picture that will not load', a
   expect(await pool.draw(() => { throw new Error('no'); }, paint)).toBeNull();
   expect(await pool.draw('data:after', paint)).toBe('data:after');
 });
+
+test('a paint takes the canvas alone, in the same queue, and lets it go after on every path', async () => {
+  const pool = createImagePool();
+  const order: string[] = [];
+  const drawn = pool.draw('data:a', (img, canvas) => { order.push('draw'); return paint(img, canvas); });
+  const painted = pool.paint((canvas) => {
+    order.push('paint');
+    canvas.width = 3;
+    canvas.height = 2;
+    return `${canvas.width}x${canvas.height}`;
+  });
+  expect(await painted).toBe('3x2');
+  await drawn;
+  expect(order).toEqual(['draw', 'paint']);
+  expect(canvases).toHaveLength(1);
+  expect(canvases[0]).toEqual({ width: 0, height: 0 });
+  // A paint loads nothing: the image the draw made is the only one.
+  expect(images).toHaveLength(1);
+  expect(await pool.paint(() => { throw new Error('no'); })).toBeNull();
+  expect(await pool.paint(async (canvas) => { canvas.width = 5; return null; })).toBeNull();
+  expect(canvases[0]).toEqual({ width: 0, height: 0 });
+});

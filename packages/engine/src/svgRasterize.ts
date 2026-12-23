@@ -2,7 +2,8 @@
  * Rasterize an SVG string to RGBA pixels, or to an encoded image, using a
  * canvas element. Returns null if rasterization fails.
  *
- * Every export here draws through ONE pooled <img> and <canvas>
+ * Every export here draws through ONE pooled <img> and <canvas>, and
+ * `paintToObjectURL`, which draws no SVG, through the same canvas
  * (imagePool.ts, whose header has the why of it): pooled because a fresh
  * <canvas> per call churned iOS's GPU memory by gigabytes; serialized,
  * because independent callers (figureTextureCache, thumbnail,
@@ -25,10 +26,39 @@ export function rasterizeSvgToObjectURL(
   width: number,
   height: number,
 ): Promise<string | null> {
-  return _rasterizeInner(svg, width, height, false, async (canvas) => {
-    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    return blob ? URL.createObjectURL(blob) : null;
+  return _rasterizeInner(svg, width, height, false, encodeObjectURL);
+}
+
+/**
+ * A picture the caller paints, encoded as {@link rasterizeSvgToObjectURL}
+ * encodes an SVG's: a PNG with alpha, as an object URL. `paint` is handed
+ * the pooled canvas's context at `width` × `height`, transparent; nothing
+ * is loaded, parsed or decoded. For a picture a caller can paint itself:
+ * an SVG drawn through an image costs the string, its URI, and the SVG
+ * document the browser makes of it, which WebKit keeps after the image has
+ * let it go: on a phone, four heavy pictures drawn so kept 77 MB of
+ * WebKit's own memory, which a picture painted here does not. Null where
+ * the context is refused, `paint` throws, or nothing is encoded.
+ */
+export function paintToObjectURL(
+  width: number,
+  height: number,
+  paint: (ctx: CanvasRenderingContext2D) => void,
+): Promise<string | null> {
+  return _pool.paint((canvas) => {
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    paint(ctx);
+    return encodeObjectURL(canvas);
   });
+}
+
+/** The canvas as a PNG, alpha intact, behind an object URL. */
+async function encodeObjectURL(canvas: HTMLCanvasElement): Promise<string | null> {
+  const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  return blob ? URL.createObjectURL(blob) : null;
 }
 
 export function rasterizeSvgToPixels(

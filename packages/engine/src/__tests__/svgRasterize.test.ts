@@ -1,4 +1,4 @@
-import { rasterizeSvgToImageDataUri, rasterizeSvgToPixels } from '../svgRasterize';
+import { paintToObjectURL, rasterizeSvgToImageDataUri, rasterizeSvgToPixels } from '../svgRasterize';
 import { lazyImages } from './lazyImage.test-utils';
 
 // The global Image is the engine's lazily decoding fake
@@ -23,6 +23,7 @@ const mockCanvas = {
   height: 0,
   getContext: jest.fn((): any => mockCtx),
   toDataURL: jest.fn((type: string, quality?: number) => `data:${type};q=${quality ?? ''};base64,AA==`),
+  toBlob: jest.fn((done: (blob: unknown) => void, type: string) => done({ type })),
 };
 
 // Mock document.createElement to return our mock canvas
@@ -217,5 +218,53 @@ describe('rasterizeSvgToImageDataUri', () => {
     expect(await rasterizeSvgToImageDataUri('<svg></svg>', 4, 4, 0.9)).toBeNull();
     expect(mockCanvas.width).toBe(0);
     expect(mockCanvas.height).toBe(0);
+  });
+});
+
+describe('paintToObjectURL', () => {
+  const urls: unknown[] = [];
+  const URLs = globalThis.URL as unknown as { createObjectURL?: unknown };
+  const prior = URLs.createObjectURL;
+  beforeAll(() => { URLs.createObjectURL = (blob: unknown) => { urls.push(blob); return `blob:${urls.length}`; }; });
+  afterAll(() => { URLs.createObjectURL = prior; });
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCanvas.getContext.mockReturnValue(mockCtx);
+    urls.length = 0;
+    fakes.reset();
+  });
+
+  test('the caller paints on the pooled canvas at the size asked, and the PNG comes back as an object URL', async () => {
+    const createSpy = document.createElement as jest.Mock;
+    const before = createSpy.mock.calls.filter(c => c[0] === 'canvas').length;
+    const sizes: [number, number][] = [];
+    const url = await paintToObjectURL(6, 3, (ctx) => { sizes.push([mockCanvas.width, mockCanvas.height]); expect(ctx).toBe(mockCtx); });
+    expect(url).toBe('blob:1');
+    expect(sizes).toEqual([[6, 3]]);
+    expect(mockCanvas.toBlob.mock.calls[0][1]).toBe('image/png');
+    expect(createSpy.mock.calls.filter(c => c[0] === 'canvas').length - before).toBe(0);
+    // Nothing is loaded, so nothing is drawn but what the caller paints.
+    expect(mockCtx.drawImage).not.toHaveBeenCalled();
+    expect(mockCanvas.width).toBe(0);
+    expect(mockCanvas.height).toBe(0);
+  });
+
+  test('a paint that throws, or a context refused, is null, the backing store released', async () => {
+    expect(await paintToObjectURL(4, 4, () => { throw new Error('no'); })).toBeNull();
+    expect(mockCanvas.width).toBe(0);
+    mockCanvas.getContext.mockReturnValueOnce(null);
+    const paint = jest.fn();
+    expect(await paintToObjectURL(4, 4, paint)).toBeNull();
+    expect(paint).not.toHaveBeenCalled();
+    expect(mockCanvas.height).toBe(0);
+    expect(urls).toHaveLength(0);
+  });
+
+  test('waits its turn behind an SVG on the same canvas', async () => {
+    const order: string[] = [];
+    const svg = rasterizeSvgToPixels('<svg></svg>', 2, 2).then(() => order.push('svg'));
+    const painted = paintToObjectURL(2, 2, () => { order.push('paint'); });
+    await Promise.all([svg, painted]);
+    expect(order).toEqual(['svg', 'paint']);
   });
 });

@@ -6,7 +6,8 @@
  * (svgRasterize.ts) draws through a pool, and so does an app that measures
  * a picture it holds (DrawBots' thumb brightness, web/editor/thumbTopLuma),
  * each its own, so a fix to the load, the decode or the teardown reaches
- * every one of them.
+ * every one of them. A caller that paints its picture itself takes the
+ * canvas alone, in the same queue (`paint`).
  *
  * Pooled because on iOS a fresh <canvas> allocates a ~4 MB IOSurface
  * backing store per call, and WebKit's RemoteLayerTree frequently fails to
@@ -57,6 +58,15 @@ export interface ImagePool {
    * not at a collection) and the image's frame dropped.
    */
   draw<T>(src: ImagePoolSrc, use: ImagePoolUse<T>): Promise<T | null>;
+  /**
+   * Run `use` with the pool's canvas and no picture loaded, after every
+   * call queued before it: for a caller that paints its own picture on
+   * the canvas and reads or encodes it, so that it pays for no image, no
+   * URI and no decode, and still allocates no canvas of its own. Null
+   * where `use` answers null or throws. The canvas is let go after, on
+   * every path, as `draw`'s is.
+   */
+  paint<T>(use: (canvas: HTMLCanvasElement) => T | null | Promise<T | null>): Promise<T | null>;
 }
 
 /**
@@ -76,6 +86,19 @@ export function createImagePool(): ImagePool {
         if (!canvas) canvas = document.createElement('canvas');
         if (!img) img = new Image();
         return drawPooled(img, canvas, src, use);
+      });
+    },
+    paint<T>(use: (canvas: HTMLCanvasElement) => T | null | Promise<T | null>): Promise<T | null> {
+      return serial(async () => {
+        if (!canvas) canvas = document.createElement('canvas');
+        const own = canvas;
+        try {
+          return await use(own);
+        } catch {
+          return null;
+        } finally {
+          releaseCanvas(own);
+        }
       });
     },
   };
