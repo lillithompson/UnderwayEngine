@@ -252,8 +252,10 @@ export interface HostNodeRules {
    * it to the page: it stands for its group, and rides it. The standard rule
    * keeps a group with a locked member from moving as one, so that the
    * member stays put; a group whose only locked members are these moves
-   * whole, theirs with it (transformGestures.selectionRoots). Never moved on
-   * its own account: alone in a selection it is as locked as any.
+   * whole, theirs with it (transformGestures.selectionRoots), and so has the
+   * corner handles a group of unlocked things has
+   * (editorSession.canResizeMultiSelection). Never moved on its own account:
+   * alone in a selection it is as locked as any.
    */
   ridesGroup?(node: SceneNode): boolean;
   /**

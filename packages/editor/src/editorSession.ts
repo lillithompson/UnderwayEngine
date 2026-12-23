@@ -58,7 +58,7 @@ import {
   withSceneGraph,
 } from '@/engine/compositionOps';
 import {
-  type SceneGraph, getNode, graphDescribes, regraphChangedLeaves, worldMatrix,
+  type SceneGraph, ancestors, getNode, graphDescribes, regraphChangedLeaves, worldMatrix,
 } from '@/engine/sceneGraph';
 import {
   type Bbox, type Mat2D, decomposeMatrix, matAbout, matApplyCorners, matApplyPoint, matMul,
@@ -6400,7 +6400,7 @@ export function buildResizeNodes<TDoc = undefined>(
 
 /**
  * Can a corner drag resize this multi-selection as one unit? True whenever
- * every member is transformable — no figures, nothing locked.
+ * every member is transformable — no figures, nothing locked in place.
  *
  * A LOOSE selection counts, not only a bound group. The combined box is a
  * box either way, and {@link buildResizeNodes} carries one box onto another
@@ -6413,18 +6413,28 @@ export function buildResizeNodes<TDoc = undefined>(
  *
  * The same gate draws the corner handles and accepts the grab, so the
  * affordance is never shown where the drag would be refused.
+ *
+ * A locked member refuses, but for one the host says rides its group
+ * (sessionHost.ts `HostNodeRules.ridesGroup`), in a group that is selected
+ * whole: {@link selectionRoots} lifts that group with the member in it, so
+ * the drag takes all of it, exactly as a move does.
  */
 export function canResizeMultiSelection(
   state: CompositionState,
   ids: readonly string[],
 ): boolean {
   if (ids.length < 2) return false;
-  return ids.every((id) => {
+  const locked: string[] = [];
+  for (const id of ids) {
     // A host item moves with the box, never grows: it never refuses.
-    if (isHostId(id)) return true;
+    if (isHostId(id)) continue;
     const ref = findItem(state, id);
-    return !!ref && ref.kind !== 'figure' && !isItemLocked(state, id);
-  });
+    if (!ref || ref.kind === 'figure') return false;
+    if (isItemLocked(state, id)) locked.push(id);
+  }
+  if (locked.length === 0) return true;
+  const roots = new Set(selectionRoots(state, selectedSceneIds(ids)));
+  return locked.every((id) => ancestors(graphOf(state), id).some((group) => roots.has(group.id)));
 }
 
 /**

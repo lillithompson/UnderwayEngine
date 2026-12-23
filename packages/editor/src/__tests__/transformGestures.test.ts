@@ -8,8 +8,11 @@ import {
   buildGroupSelectedMulti,
   buildPlacePhotoPlaceholder,
   buildPlaceShape,
+  buildResizeNodes,
   buildRotateNodeFree,
   buildToggleLock,
+  buildToggleLockGroup,
+  canResizeMultiSelection,
   commitEntry,
   createEditorSession,
   resolveMultiSelectionBox,
@@ -82,6 +85,32 @@ describe('selectionRoots — what a gesture actually moves', () => {
       expect(selectionRoots(locked.state, [aId, imgId])).toEqual([imgId]);
       installSessionHost({ nodes: { ridesGroup: (node) => node.id === imgId } });
       expect(selectionRoots(locked.state, [aId, bId])).toEqual([bId]);
+    } finally { installSessionHost(null); }
+  });
+
+  test('a group whose only locked member rides it is resized whole, and has the handles to be', () => {
+    const { session, aId, bId, imgId } = scene();
+    const { session: s, groupId } = grouped(session, [aId, bId]);
+    const locked = commitEntry(s, buildToggleLock(s.state, aId)!);
+    expect(canResizeMultiSelection(locked.state, [aId, bId])).toBe(false);
+    installSessionHost({ nodes: { ridesGroup: (node) => node.id === aId } });
+    try {
+      expect(canResizeMultiSelection(locked.state, [aId, bId])).toBe(true);
+      expect(canResizeMultiSelection(locked.state, [aId, bId, imgId])).toBe(true);
+      // The box from (0, 0) to (6, 6), drawn out to (12, 12): both squares twice the size.
+      const next = commitEntry(locked, buildResizeNodes(locked.state, [aId, bId],
+        { cellX: 0, cellY: 0, cellWidth: 6, cellHeight: 6 }, { cellX: 0, cellY: 0, cellWidth: 12, cellHeight: 12 })!);
+      expect(worldMatrix(graphOf(next.state), groupId)).toMatchObject({ a: 2, d: 2 });
+      expect(resolveMultiSelectionBox(next.state, [aId, bId])).toEqual({ cellX: 0, cellY: 0, cellWidth: 12, cellHeight: 12 });
+      // Its group not selected whole, it stays where it is, and so there is nothing to hold.
+      expect(canResizeMultiSelection(locked.state, [aId, imgId])).toBe(false);
+      // A member locked beside it, or the group itself, refuses as ever.
+      const both = commitEntry(locked, buildToggleLock(locked.state, bId)!);
+      expect(canResizeMultiSelection(both.state, [aId, bId])).toBe(false);
+      installSessionHost({ nodes: { ridesGroup: (node) => node.id === aId || node.id === bId } });
+      expect(canResizeMultiSelection(both.state, [aId, bId])).toBe(false);
+      const pinned = commitEntry(locked, buildToggleLockGroup(locked.state, groupId)!);
+      expect(canResizeMultiSelection(pinned.state, [aId, bId])).toBe(false);
     } finally { installSessionHost(null); }
   });
 
