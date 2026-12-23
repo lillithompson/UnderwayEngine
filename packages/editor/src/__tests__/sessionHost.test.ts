@@ -11,12 +11,12 @@ import {
 } from '../sessionHost';
 import {
   buildAlignSelectedMulti, buildApplyColor, buildApplyColorMulti, buildDuplicateSelected, buildPaintStroke, buildDuplicateSelectedMulti,
-  buildGroupSelectedMulti, buildMoveNodes, buildPlaceShape, buildRemoveSelectedMulti,
-  buildResizeNodes, buildRotateSelectedMulti, buildToggleHostItemLock, buildToggleLockMulti,
+  buildGroupSelectedMulti, buildMoveNodes, buildPlaceLineShape, buildPlaceShape, buildRemoveSelectedMulti,
+  buildResizeNode, buildResizeNodes, buildRotateSelectedMulti, buildToggleHostItemLock, buildToggleLockMulti,
   buildUngroupSelectedMulti, canMergeSelectedMulti, commit, commitEntry, copyRunName,
   createEditorSession, expandSelectionUnits, groupSelectionMemberIds, isHostItemLocked,
   hostSelectionLive, isMultiSelectionLocked, isSelectableId, marqueeHitIds, recordEntry, redo, requiresUniformScale,
-  resolveMultiSelectionBox, resolveMultiSelectionFrame, select, selectMany, selectionColor,
+  resolveMultiSelectionBox, resolveMultiSelectionFrame, resolveSelectionBox, select, selectMany, selectionColor,
   selectionColorAlpha, selectionTakesAlpha, selectionUnitIds, toggleSelect, undo, withHostChange,
   withHostDoc, wholeUnitOfSelection,
 } from '../editorSession';
@@ -588,6 +588,21 @@ describe('the host’s rules about nodes of its own', () => {
     expect(requiresUniformScale(s.state, r)).toBe(false);
     clearSessionHost();
     expect(requiresUniformScale(s.state, b)).toBe(false);
+  });
+
+  test('a level or an upright line the host holds to its aspect lengthens and stays on its row, its box as wide as it was', () => {
+    installSessionHost({ nodes: { holdsAspect: () => true } });
+    for (const [end, to, box] of [
+      [[6, 4], [10, 4], { cellX: 2, cellY: 3.5, cellWidth: 8, cellHeight: 1 }],
+      [[2, 8], [2, 12], { cellX: 1.5, cellY: 4, cellWidth: 1, cellHeight: 8 }],
+    ] as [[number, number], [number, number], CellBbox][]) {
+      const se = buildPlaceLineShape([2, 4], end, { r: 0, g: 0, b: 0 }, 'line', 0)!;
+      const s = commitEntry(newSession(), se);
+      expect(requiresUniformScale(s.state, se.id!)).toBe(true);
+      const pulled = commitEntry(s, buildResizeNode(s.state, se.id!, box)!);
+      expect((findItem(pulled.state, se.id!)!.item as SVGObject).segments).toEqual([{ kind: 'line', start: [2, 4], end: to }]);
+      expect(resolveSelectionBox(pulled.state, se.id!)!.bbox).toEqual(box);
+    }
   });
 
   test('the colour dispatch routes a host node through its target: apply, seed, no alpha', () => {

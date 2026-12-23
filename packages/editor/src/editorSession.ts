@@ -5814,7 +5814,13 @@ function resizeTarget(
   // keeps a stray caller from committing a distorted shape. Measured on the
   // DRAWN box: that is the rectangle the finger pulled, and the aspect a
   // rig or a sticker is being held to is the one on screen.
-  if (requiresUniformScale(state, nodeId)) {
+  //
+  // Never on a simple H/V line (`freeAxis`), which only lengthens: the thin
+  // side of its box is the grab margin and no part of its shape, and scaling
+  // that margin moves the box's midline, which is where the stroke is drawn
+  // again — the line slid off its row. computeCornerResize decides the same
+  // way: `freeAxis` wins over `uniform`.
+  if (!base.freeAxis && requiresUniformScale(state, nodeId)) {
     const { cellWidth: ow, cellHeight: oh } = base.bbox;
     const aspect = ow > 0 && oh > 0 ? ow / oh : 1;
     if (Math.abs(newBbox.cellWidth / aspect - newBbox.cellHeight) > 1e-9) {
