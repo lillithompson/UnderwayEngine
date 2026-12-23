@@ -142,9 +142,10 @@ export function capsuleRowCounts(widths: readonly number[], availablePx: number)
 }
 
 /** The width a mode capsule may take in a window `windowPx` wide: the
- *  window less its edge margins, and less the arrows when they flank it. */
-export function toolModeCapsuleAvailablePx(windowPx: number, withArrows: boolean): number {
-  return windowPx - 2 * TOOL_MODE_SCREEN_MARGIN - (withArrows ? 2 * TOOL_MODE_ARROW_SPAN : 0);
+ *  window less its edge margins, less the arrows when they flank it, and
+ *  less what a host keeps clear at the right for a control of its own. */
+export function toolModeCapsuleAvailablePx(windowPx: number, withArrows: boolean, rightReservePx = 0): number {
+  return windowPx - rightReservePx - 2 * TOOL_MODE_SCREEN_MARGIN - (withArrows ? 2 * TOOL_MODE_ARROW_SPAN : 0);
 }
 
 /** How a mode capsule lays out: the side padding its segments wear and how

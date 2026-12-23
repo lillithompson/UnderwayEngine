@@ -111,7 +111,7 @@ describe('a row that would not fit tightens, then wraps', () => {
   test('measures against the window and splits its options into rows', () => {
     expect(CAPSULE).toContain('const { width: windowW } = useWindowDimensions();');
     expect(CAPSULE).toContain('const { padH: segmentPadH, rowCounts } = useMemo(() => toolModeCapsuleLayout(');
-    expect(CAPSULE).toContain('toolModeCapsuleAvailablePx(windowW, withArrows)');
+    expect(CAPSULE).toContain('toolModeCapsuleAvailablePx(windowW, withArrows, rightReserve)');
     expect(CAPSULE).toContain('paddingHorizontal: segmentPadH,');
     expect(CAPSULE).toContain("flexDirection: wrapped ? 'column' : 'row',");
     // Wrapped, a shorter row stretches to the widest, under a hairline.
@@ -123,7 +123,7 @@ describe('a row that would not fit tightens, then wraps', () => {
     // The shell re-renders on every session change; the estimate is a
     // pass over the options, so it is memoized on what it reads.
     expect(CAPSULE).toContain('const { padH: segmentPadH, rowCounts } = useMemo(() => toolModeCapsuleLayout(');
-    expect(CAPSULE).toContain('), [options, windowW, withArrows]);');
+    expect(CAPSULE).toContain('), [options, windowW, withArrows, rightReserve]);');
   });
 
   test('shares the segment metrics the split estimates with', () => {
@@ -238,6 +238,6 @@ describe('a segment answers a double tap and a long press', () => {
 describe('a capsule seated at the foot (`bottom`)', () => {
   test('stands its bottom edge up from the screen’s bottom instead of its top under the toolbar, when a host passes one', () => {
     expect(CAPSULE).toContain('  bottom?: number;');
-    expect(CAPSULE).toContain("position: 'absolute', left: 0, right: 0, ...(bottom !== undefined ? { bottom } : { top }),");
+    expect(CAPSULE).toContain("position: 'absolute', left: 0, right: rightReserve, ...(bottom !== undefined ? { bottom } : { top }),");
   });
 });

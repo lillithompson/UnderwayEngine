@@ -215,7 +215,7 @@ export interface ToolModeCapsuleOption<K extends string> {
 
 export function ToolModeCapsule<K extends string>({
   top, bottom, options, current, onPick, onDoubleTap, onLongPress, mutedKey, bounce, leading, leadingInline,
-  onSwipe, canCycle, onRows,
+  onSwipe, canCycle, onRows, rightReserve = 0,
 }: {
   /** Screen px the capsule's top edge sits at — under the toolbar. */
   top: number;
@@ -266,6 +266,10 @@ export function ToolModeCapsule<K extends string>({
    *  capsule: it stands below the last row (toolModeCapsuleRowsHeightPx),
    *  not one line down, which a wrapped capsule's second row covers. */
   onRows?: (rows: number) => void;
+  /** Px kept clear at the screen's right for a control of the host's that
+   *  stands in the same line: the capsule centers in what is left, and
+   *  tightens or wraps to it. */
+  rightReserve?: number;
 }) {
   const scale = useRef(new Animated.Value(
     bounce === 'subtle' ? SUBTLE_BOUNCE_FROM : bounce ? 0.5 : 1,
@@ -337,8 +341,8 @@ export function ToolModeCapsule<K extends string>({
       fixedWidth: o.color ? SWATCH_SEGMENT_WIDTH : undefined,
     })),
     FLOATING_CAPSULE_FONT_SIZE,
-    toolModeCapsuleAvailablePx(windowW, withArrows),
-  ), [options, windowW, withArrows]);
+    toolModeCapsuleAvailablePx(windowW, withArrows, rightReserve),
+  ), [options, windowW, withArrows, rightReserve]);
   const wrapped = rowCounts.length > 1;
   // The host hears the count before the frame is painted, so what it seats
   // under the capsule never shows a frame across a wrapped row: on mount,
@@ -364,7 +368,7 @@ export function ToolModeCapsule<K extends string>({
     <View
       pointerEvents="box-none"
       style={{
-        position: 'absolute', left: 0, right: 0, ...(bottom !== undefined ? { bottom } : { top }),
+        position: 'absolute', left: 0, right: rightReserve, ...(bottom !== undefined ? { bottom } : { top }),
         alignItems: 'center', zIndex: TOOL_MODE_CAPSULE_Z,
       }}
     >

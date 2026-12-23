@@ -108,6 +108,8 @@ describe('a mode capsule’s segment widths', () => {
   test('the room a window leaves: its margins, and the cycle arrows when they flank the row', () => {
     expect(toolModeCapsuleAvailablePx(393, false)).toBe(393 - 2 * TOOL_MODE_SCREEN_MARGIN);
     expect(toolModeCapsuleAvailablePx(393, true)).toBe(393 - 2 * TOOL_MODE_SCREEN_MARGIN - 2 * TOOL_MODE_ARROW_SPAN);
+    // A host's own control at the right takes its room off what is left.
+    expect(toolModeCapsuleAvailablePx(393, true, 72)).toBe(toolModeCapsuleAvailablePx(393, true) - 72);
   });
 });
 
