@@ -98,7 +98,8 @@ export interface HostTool<T extends string = string> extends ToolMeta {
    *   · 'box': it drags out the box to place in, as the Image and Text
    *     tools' does: both corners on the grid with Grid Snap on, the box
    *     drawn as it is dragged, and `onHostPlace` told of it on release.
-   *     A box too thin to mean anything settles as the tap. Where `tap`
+   *     A box too thin to mean anything settles as the tap. `place` is
+   *     the tap's alone and is not asked of a box. Where `tap`
    *     yields a press on the selection to it, so does the drag. */
   drag?: 'box';
 }

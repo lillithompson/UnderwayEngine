@@ -4757,8 +4757,10 @@ Settled by the owner, 2026-10-20:
   Since DrawBots' Symbols (2026-12-23) a row may also say `drag: 'box'`:
   a drag drags out the box Image and Text do, and `onHostPlace` is handed
   it as a fourth argument, `bbox`, with its middle for the cell. A box too
-  thin settles as the tap. A row without it pans on a drag, as before, and
-  a host that never reads `bbox` changes nothing.
+  thin settles as the tap. `place` is the tap's alone: a box is on the grid
+  by its own corners, and may end under the floating chrome, since it
+  began on the canvas. A row without `drag` pans on one, as before, and a
+  host that never reads `bbox` changes nothing.
 
   **DrawBot regains `push` at 5b, with the rig's canvas seam — and the
   last step is a product decision, not a move (open, 2026-10-22).** The
