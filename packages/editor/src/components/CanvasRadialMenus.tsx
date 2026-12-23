@@ -2,6 +2,7 @@ import React from 'react';
 import type { EditorSession } from '../editorSession';
 import {
   DEFAULT_LOCK_ACTION_INDEX, DEFAULT_RADIAL_ACTIONS, SUPER_RADIAL_ACTIONS,
+  type RadialAction,
 } from '../radialMenu';
 import CanvasRadialMenu, { type CanvasRadialMenuRef } from './CanvasRadialMenu';
 
@@ -23,8 +24,15 @@ type RadialCallbacks = React.ComponentProps<typeof CanvasRadialMenu>['actionCall
 // The action TABLES are the package's (`radialMenu.ts`) and the CALLBACKS are
 // the shell's, which is the split `useRadialMenus` already draws — so this
 // pair takes the callbacks and nothing else about what the actions do.
+//
+// A HOST PAGE WITH AN ACTION OF ITS OWN hands the regular menu its whole
+// table, `radialActions`: the package's five with its own beside them, and
+// its callbacks in that table's order (the two meet by INDEX). Where it
+// moves the lock toggle it says where, `radialLockActionIndex`. Neither
+// given, the menu is the package's own, as it was before a host could.
 export function CanvasRadialMenus({
   radialMenuRef, radialMenu, radialSelectionLocked, radialMenuCallbacks, onRadialClose,
+  radialActions = DEFAULT_RADIAL_ACTIONS, radialLockActionIndex = DEFAULT_LOCK_ACTION_INDEX,
   superRadialMenuRef, superRadialMenu, superRadialMenuCallbacks, onSuperRadialClose,
   session,
 }: {
@@ -33,6 +41,15 @@ export function CanvasRadialMenus({
   radialSelectionLocked: boolean;
   radialMenuCallbacks: RadialCallbacks;
   onRadialClose: () => void;
+  /** The regular menu's buttons, where a host has its own among them.
+   *  Omit for {@link DEFAULT_RADIAL_ACTIONS}. The fan is laid out by how
+   *  many there are (`radialFanLayout`), so a longer table needs nothing
+   *  else said of it. */
+  radialActions?: RadialAction[];
+  /** Which of `radialActions` is the lock toggle. Omit for
+   *  {@link DEFAULT_LOCK_ACTION_INDEX}, which holds for a table that keeps
+   *  the package's five first. */
+  radialLockActionIndex?: number;
   superRadialMenuRef: React.Ref<CanvasRadialMenuRef>;
   superRadialMenu: PressPoint;
   superRadialMenuCallbacks: RadialCallbacks;
@@ -47,9 +64,9 @@ export function CanvasRadialMenus({
         screenX={radialMenu?.x ?? 0}
         screenY={radialMenu?.y ?? 0}
         isLocked={radialSelectionLocked}
-        actions={DEFAULT_RADIAL_ACTIONS}
+        actions={radialActions}
         actionCallbacks={radialMenuCallbacks}
-        lockActionIndex={DEFAULT_LOCK_ACTION_INDEX}
+        lockActionIndex={radialLockActionIndex}
         bounds={session.state.viewport}
         onClose={onRadialClose}
       />

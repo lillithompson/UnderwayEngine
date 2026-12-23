@@ -232,7 +232,10 @@ app's kind of object in code.
 
 **`packages/editor`** holds, from stage 1, the 34 files that were identical
 in all three apps and import nothing of any app: the long-press radial menu
-(`radialMenu.ts`, `components/CanvasRadialMenu.tsx`), the tool sheet and
+(`radialMenu.ts`, `components/CanvasRadialMenu.tsx`; a host page with an
+action of its own on what is selected hands `components/CanvasRadialMenus.tsx`
+the five and its own after them, as `radialActions`, with a callback more),
+the tool sheet and
 popover (`ToolGridSheet`, `ToolPopover`, `toolSheetGrid`, `tapTargetGrid`),
 grid snap and the grid-weight / dimensions hooks, the resize and rotate
 maths, the paint guards and paint overlay preview, the eyedropper sample,
