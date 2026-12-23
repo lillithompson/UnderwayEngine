@@ -617,11 +617,13 @@ interface CanvasSurfaceProps {
    * riders (`HostTool.place`: the grid snap, and refusing a tap within
    * reach of the floating chrome) and hand over the cell. The shell
    * switches on the id to its own builder, which is where the knowledge
-   * of what a rig, a word, a tile or a seed IS belongs. None of these
+   * of what a rig, a word, a tile or a seed IS belongs. None of those
    * tools has a drag form: a rig has one size at birth, a word is the
    * size of its own card, a tile fills one grid cell, and a drag pans.
+   * A tool whose row asks for one (`HostTool.drag`) is handed `bbox` as
+   * well on release, the box to place in, and the cell is its middle.
    */
-  onHostPlace: (tool: string, cellX: number, cellY: number) => void;
+  onHostPlace: (tool: string, cellX: number, cellY: number, bbox?: CellBbox) => void;
   /** Pattern tool: a drag on empty canvas selected `bbox` — a region of
    *  grid cells, cols×rows of them (each ≤ 16). The shell places a fresh
    *  PatternObject of that resolution covering it, always its own object:
@@ -1012,13 +1014,14 @@ type Gesture =
   | { mode: 'shape'; tool: 'line' | 'arc' | 'polygon'; downX: number; downY: number;
       active: boolean; start: [number, number]; end: [number, number] | null;
       center: [number, number] | null }
-  // Photos / text tool drag-to-place: the dragged rect becomes the new node's
+  // Photos / text tool drag-to-place, and a host tool's that asks for one
+  // (hostTools.ts `drag`): the dragged rect becomes the new node's
   // bounding box (image fitted into it, text wrapped to it). Same deferred
   // commitment as 'shape': seeded on pointer-down, `active` only after
   // TAP_SLOP_PX, so a stationary press still resolves as the tool's tap
   // (place at point / open picker). `start`/`end` are the drag's corners in
   // world cells.
-  | { mode: 'placeBox'; tool: 'photos' | 'text'; downX: number; downY: number;
+  | { mode: 'placeBox'; tool: string; downX: number; downY: number;
       active: boolean; start: [number, number]; end: [number, number] | null }
   // Pattern tool, empty-canvas press: drag out a region of grid cells (the
   // floor-snapped cell under the press is the anchor; the rect is clamped to
@@ -5365,7 +5368,7 @@ export function CanvasSurface({
       };
       return;
     }
-    if (tool === 'photos' || tool === 'text') {
+    if (tool && (tool === 'photos' || tool === 'text' || hostTool(hostToolsRef.current, tool)?.drag === 'box')) {
       // Same press semantics as the shape tools: a press the selection didn't
       // claim seeds a drag-to-place box that stays a tap until it crosses the
       // slop.
@@ -6794,7 +6797,8 @@ export function CanvasSurface({
         clearPlaceBoxPreview();
         if (cancelled) return;
         // Never crossed the slop → a tap: the tool's normal tap routing
-        // (place text at the point / open the picker centered on it). A drag
+        // (place text at the point / open the picker centered on it / the
+        // host's own thing where its row says a tap places). A drag
         // whose box came out sliver-thin settles the same way rather than
         // minting an unusably small node.
         const bbox = g.active && g.end ? dragCellBbox(g.start, g.end) : null;
@@ -6804,7 +6808,8 @@ export function CanvasSurface({
         // NOTE: onRequestPhoto opens the file picker and must run inside the
         // pointerup's transient user activation — nothing async before it.
         if (g.tool === 'text') propsRef.current.onAddText(cx, cy, bbox);
-        else propsRef.current.onRequestPhoto(cx, cy, bbox);
+        else if (g.tool === 'photos') propsRef.current.onRequestPhoto(cx, cy, bbox);
+        else propsRef.current.onHostPlace(g.tool, cx, cy, bbox);
         return;
       }
       case 'patternRegion': {
@@ -7877,7 +7882,7 @@ export function CanvasSurface({
         {/* The drafts' live mirror copies (canvas Symmetry) — every orbit
             image of whatever the two paths above are showing. */}
         <path ref={draftMirrorPathRef} d="" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        {/* Photos / text drag-to-place marquee: the rect the new node will
+        {/* Photos / text / host tool drag-to-place marquee: the rect the new node will
             occupy (see the 'placeBox' gesture), drawn like the selection
             outline so the box you drag reads as the box you'll get. */}
         <path

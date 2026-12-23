@@ -4754,6 +4754,12 @@ Settled by the owner, 2026-10-20:
   than three times — the four callbacks were still four props when the
   canvas moved at 5b.3.
 
+  Since DrawBots' Symbols (2026-12-23) a row may also say `drag: 'box'`:
+  a drag drags out the box Image and Text do, and `onHostPlace` is handed
+  it as a fourth argument, `bbox`, with its middle for the cell. A box too
+  thin settles as the tap. A row without it pans on a drag, as before, and
+  a host that never reads `bbox` changes nothing.
+
   **DrawBot regains `push` at 5b, with the rig's canvas seam — and the
   last step is a product decision, not a move (open, 2026-10-22).** The
   brush was in the moved files already, and the plan read the app-side

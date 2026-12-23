@@ -25,8 +25,9 @@ import { toolSheetCellSize, toolSheetGlyphSize, toolSheetRows } from './toolShee
 /** One cell of a tool sheet's grid. */
 export interface ToolGridCell {
   key: string;
-  /** The small label under the glyph. */
-  label: string;
+  /** The small label under the glyph. Left out where the picture is all
+   *  there is to say (DrawBots' symbols, which have no names). */
+  label?: string;
   /** What a screen reader says: the sheet's subject and the cell's own
    *  name ("Blend: Multiply"), since the sheet has no heading to give the
    *  subject. */
@@ -81,7 +82,7 @@ function ToolSheetCell({
         return (
           <>
             {glyph(glyphEdge, ink)}
-            <Text style={[styles.cellLabel, { color: ink }]}>{label}</Text>
+            {label === undefined ? null : <Text style={[styles.cellLabel, { color: ink }]}>{label}</Text>}
           </>
         );
       }}

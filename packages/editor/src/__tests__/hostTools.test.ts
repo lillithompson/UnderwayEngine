@@ -6,6 +6,8 @@
  * registry in its own tree.
  */
 
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { HostTool, NO_HOST_TOOLS, hostTool, hostToolMeta } from '../hostTools';
 import {
   DEFAULT_CONTENT_MODE,
@@ -190,5 +192,28 @@ describe('what arming a host tool does', () => {
     // The standard groups are unchanged by a registry.
     expect(holdRecallsModeCapsule('paints', 'blur', FERN)).toBe(true);
     expect(holdRecallsModeCapsule('color', 'color', FERN)).toBe(false);
+  });
+});
+
+// The surface's half, read as source: nothing can mount a canvas under node.
+// A tap is resolveCanvasTap's (canvasTap.test.ts).
+describe('a host tool that a drag places by (`drag`)', () => {
+  const SURFACE = readFileSync(resolve(__dirname, '..', 'components', 'CanvasSurface.tsx'), 'utf8');
+
+  it('seeds the box Image and Text drag out, where its row asks for one', () => {
+    expect(SURFACE).toContain(
+      "if (tool && (tool === 'photos' || tool === 'text' || hostTool(hostToolsRef.current, tool)?.drag === 'box')) {",
+    );
+  });
+
+  it('hands the host the box and its middle on release, and a box too thin settles as the tap before that', () => {
+    const at = SURFACE.indexOf("case 'placeBox': {\n        gestureRef.current = { mode: 'idle' };");
+    expect(at).toBeGreaterThan(0);
+    const settle = SURFACE.slice(at, SURFACE.indexOf("case 'patternRegion': {", at));
+    const tap = settle.indexOf('if (!bbox) { settleTap(pt); return; }');
+    const host = settle.indexOf('else propsRef.current.onHostPlace(g.tool, cx, cy, bbox);');
+    expect(tap).toBeGreaterThan(0);
+    expect(host).toBeGreaterThan(tap);
+    expect(SURFACE).toContain('onHostPlace: (tool: string, cellX: number, cellY: number, bbox?: CellBbox) => void;');
   });
 });
