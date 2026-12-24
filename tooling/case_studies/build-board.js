@@ -18,7 +18,7 @@
 // <board> is the folder <caseStudies>/boards/<board>/ (paths.js), which
 // keeps board.json and assets.json. What is made from them goes to <dir>,
 // by default <captureDir>/boards/<board>: a folder the publishing tools
-// can attach files from, as the case studies' folder may not be. Its
+// can attach files from, as the project's own folder may not be. Its
 // board.json:
 //   board    the folder's name, e.g. "fractals"
 //   title    the canvas's title, e.g. "Fractals review board"
@@ -41,7 +41,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { toJpegs } = require('./jpegs.js');
-const { caseStudyPaths } = require('./paths.js');
+const { caseStudyPaths, refuseTracked } = require('./paths.js');
 
 /** Space on the canvas (the Design type's rules: 80 px between frames in a
  *  row, 120 between rows, a title at least 223 px over its row). */
@@ -379,7 +379,8 @@ async function main(args) {
   const [board] = args.filter((a, k) => !a.startsWith('--') && args[k - 1] !== '--out');
   if (!board || (outAt >= 0 && !args[outAt + 1])) throw new Error('usage: node build-board.js <board> [--prepare] [--out <dir>]');
   const paths = caseStudyPaths();
-  const boardDir = path.join(paths.caseStudies, 'boards', board);
+  const boardDir = paths.boardDir(board);
+  refuseTracked(boardDir);
   const outDir = path.resolve(outAt >= 0 ? args[outAt + 1] : path.join(paths.captureDir, 'boards', board));
   const specFile = path.join(boardDir, 'board.json');
   if (!fs.existsSync(specFile)) throw new Error(`no ${specFile}`);

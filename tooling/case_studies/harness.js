@@ -23,7 +23,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { caseStudyPaths } = require('./paths.js');
+const { caseStudyPaths, refuseTracked } = require('./paths.js');
 
 /**
  * The Chrome a capture drives: CAPTURE_CHROME where it is set, else where
@@ -239,6 +239,8 @@ function createHarness({ rewrites = [], handle = null, signIn = null, web = null
     if (!screen) throw new Error(`no device "${device}"; use one of ${Object.keys(DEVICES).join(', ')}`);
     // eslint-disable-next-line global-require
     const { chromium } = require('playwright-core');
+    // Frames are made again at will: never into a folder git would take.
+    refuseTracked(outDir);
     fs.mkdirSync(outDir, { recursive: true });
     const browser = await chromium.launch({ executablePath: CHROME, headless: true });
     const context = await browser.newContext({

@@ -49,18 +49,18 @@
  * screen changed and whether it was still moving), frames/ (each step's
  * screen as a capture's frames are, with its words) and views/ (what the
  * person was shown). A session is made to be thrown away: its place is
- * the project's own ux-panels/ (paths.js, `panelDir`), which the
- * project's .gitignore lists, and `start` refuses a folder whose files
- * git would take.
+ * panels/ in the project's own folder for what the UX skills make
+ * (paths.js, `panelDir`), which the project's .gitignore lists, and
+ * `start` refuses a folder whose files git would take.
  */
 
-const { execFileSync, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { DEVICES, rotated } = require('./harness.js');
-const { PANELS_DIR, projectRoot } = require('./paths.js');
+const { projectRoot, refuseTracked } = require('./paths.js');
 
 /** What spends the person's patience: everything but looking. */
 const ACTS = ['tap', 'draw', 'swipe', 'hold', 'type', 'key', 'rotate', 'read'];
@@ -524,20 +524,6 @@ async function serve(dir, options) {
   session.save();
 }
 
-/** Whether git would take the files of `dir` (which need not be there
- *  yet): it is in a repository, and nothing there ignores it. */
-function tracked(dir) {
-  let at = dir;
-  while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
-  try {
-    execFileSync('git', ['-C', at, 'check-ignore', '-q', path.join(dir, 'session.json')], { stdio: 'ignore' });
-    return false;
-  } catch (e) {
-    // 1 is git's "not ignored"; anything else is no repository, or no git.
-    return e.status === 1;
-  }
-}
-
 /** `start`: the session's process set going on its own, and waited for
  *  until it answers. A folder that holds a session already is refused,
  *  and so is one whose files git would take: sessions are thrown away. */
@@ -545,7 +531,7 @@ async function start(dir, notes, { timeoutMs = 90000 } = {}) {
   const options = sessionOptions(notes);
   const file = path.join(dir, 'session.json');
   if (fs.existsSync(file)) throw new Error(`${dir} holds a session already: give this one a folder of its own`);
-  if (tracked(dir)) throw new Error(`${dir} is in a repository that would take a session's files. Keep sessions in the project's ${PANELS_DIR}/, with "${PANELS_DIR}/" in its .gitignore`);
+  refuseTracked(dir);
   fs.mkdirSync(dir, { recursive: true });
   const log = path.join(dir, 'server.log');
   const out = fs.openSync(log, 'a');
@@ -586,4 +572,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ACTS, DEFAULTS, KEYS, READS, RESULTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send, serverOf, sessionOptions, settle, start, stroke, swipeEnds, tracked, unveil, veil, whatIsAt, wordSaying, wordsFor };
+module.exports = { ACTS, DEFAULTS, KEYS, READS, RESULTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send, serverOf, sessionOptions, settle, start, stroke, swipeEnds, unveil, veil, whatIsAt, wordSaying, wordsFor };

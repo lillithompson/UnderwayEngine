@@ -1,20 +1,21 @@
 'use strict';
 
 /**
- * Where a project's case-study captures go. The frames and writeups are
- * documentation, kept out of the project's repository: the directory is
- * `caseStudies` in its underway.config.json (tooling/config.js), and
- * CASE_STUDIES_DIR overrides it for one run. Scratch files (the web build,
- * the built page) go under `<tmp>/<name>-capture`.
+ * Where what a project's UX skills make goes: its filmed flows, its review
+ * boards and its panel sessions, a folder to a skill under one folder in
+ * the project. It is working output, made again at will and never checked
+ * in, so the project's .gitignore lists the folder and every tool that
+ * writes there first asks that it does (`refuseTracked`). The folder is
+ * `caseStudies` in the project's underway.config.json (tooling/config.js),
+ * and CASE_STUDIES_DIR overrides it for one run. Scratch files (the web
+ * build, the built page) go under `<tmp>/<name>-capture`.
  */
 
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { loadConfig } = require('../config.js');
-
-/** The folder in a project's root that holds its UX panel sessions. */
-const PANELS_DIR = 'ux-panels';
+const { DEFAULT_CASE_STUDIES, loadConfig } = require('../config.js');
 
 function projectRoot() {
   return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -30,13 +31,36 @@ function caseStudyPaths(root = projectRoot(), env = process.env) {
     caseStudies,
     /** The folder of one filmed flow: <caseStudies>/flows/<flow>[/<sub>]. */
     flowDir: (...parts) => path.join(caseStudies, 'flows', ...parts),
+    /** The folder of one review board: <caseStudies>/boards/<board>. */
+    boardDir: (...parts) => path.join(caseStudies, 'boards', ...parts),
     /** The folder of one UX panel run, or of a session in it:
-     *  <root>/ux-panels/<run>[/<session>] (panel.js). Sessions are made
-     *  to be thrown away, so they stay in the project and out of the case
-     *  studies, and the project's .gitignore lists the folder. */
-    panelDir: (...parts) => path.join(root, PANELS_DIR, ...parts),
+     *  <caseStudies>/panels/<run>[/<session>] (panel.js). */
+    panelDir: (...parts) => path.join(caseStudies, 'panels', ...parts),
     captureDir: path.join(env.TMPDIR || os.tmpdir(), `${cfg.name}-capture`),
   };
 }
 
-module.exports = { PANELS_DIR, caseStudyPaths, projectRoot };
+/** Whether git would take the files of `dir` (which need not be there
+ *  yet): it is in a repository, and nothing there ignores it. */
+function tracked(dir) {
+  let at = path.resolve(dir);
+  while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+  try {
+    execFileSync('git', ['-C', at, 'check-ignore', '-q', path.join(path.resolve(dir), 'a')], { stdio: 'ignore' });
+    return false;
+  } catch (e) {
+    // 1 is git's "not ignored"; anything else is no repository, or no git.
+    return e.status === 1;
+  }
+}
+
+/** What every tool that writes a flow's, a board's or a session's files
+ *  asks first: a folder whose files git would take is refused, in the
+ *  project's own repository or in another (a portfolio's, say). */
+function refuseTracked(dir) {
+  if (tracked(dir)) {
+    throw new Error(`${dir} is in a repository that would take these files. What the UX skills make is kept in a folder of the project's own that its .gitignore lists: "caseStudies" in underway.config.json, ${DEFAULT_CASE_STUDIES}/ by default`);
+  }
+}
+
+module.exports = { caseStudyPaths, projectRoot, refuseTracked, tracked };

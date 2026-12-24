@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,7 +10,7 @@ import { join, resolve } from 'node:path';
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { chromePath, clearFrames, createHarness, DEVICES, fileFor, filmstrip, labelled, resized, rotated, SHOWN, TAPPABLE } = require('../case_studies/harness.js');
 const { compareRows, comparePage, rowLayout, MIN_CELL, MAX_FRAME_HEIGHT } = require('../case_studies/compare-pdf.js');
-const { caseStudyPaths } = require('../case_studies/paths.js');
+const { caseStudyPaths, refuseTracked, tracked } = require('../case_studies/paths.js');
 const { embedWidth, fillTemplate, pngSize, scriptJson, validate } = require('../case_studies/build-writeup.js');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
@@ -240,9 +241,34 @@ describe('case study capture', () => {
       const p = caseStudyPaths(dir, { TMPDIR: '/scratch' });
       expect(p.caseStudies).toBe(resolve(dir, '../Out/fern'));
       expect(p.flowDir('walk', 'crops')).toBe(join(resolve(dir, '../Out/fern'), 'flows', 'walk', 'crops'));
-      // A panel's sessions are thrown away: in the project, not the case studies.
-      expect(p.panelDir('first-inkling', 'maya')).toBe(join(dir, 'ux-panels', 'first-inkling', 'maya'));
+      expect(p.boardDir('devices')).toBe(join(resolve(dir, '../Out/fern'), 'boards', 'devices'));
+      expect(p.panelDir('first-inkling', 'maya')).toBe(join(resolve(dir, '../Out/fern'), 'panels', 'first-inkling', 'maya'));
       expect(p.captureDir).toBe(join('/scratch', 'fern-capture'));
+    });
+
+    it('is a folder of the project\'s own when the config names none, a folder to a skill', () => {
+      const p = caseStudyPaths(dir, {});
+      expect(p.caseStudies).toBe(join(dir, 'ux-studies'));
+      expect(p.flowDir('walk')).toBe(join(dir, 'ux-studies', 'flows', 'walk'));
+      expect(p.boardDir('devices')).toBe(join(dir, 'ux-studies', 'boards', 'devices'));
+      expect(p.panelDir('first-inkling')).toBe(join(dir, 'ux-studies', 'panels', 'first-inkling'));
+    });
+
+    it('refuses a folder whose files git would take, and takes one git ignores or one in no repository', () => {
+      const flow = join(dir, 'ux-studies', 'flows', 'walk');
+      // No repository: nothing would take the files.
+      expect(tracked(flow)).toBe(false);
+      execFileSync('git', ['init', '-q', dir]);
+      expect(tracked(flow)).toBe(true);
+      expect(() => refuseTracked(flow)).toThrow(`${flow} is in a repository that would take these files. What the UX skills make is kept in a folder of the project's own that its .gitignore lists: "caseStudies" in underway.config.json, ux-studies/ by default`);
+      writeFileSync(join(dir, '.gitignore'), 'ux-studies/\n');
+      expect(tracked(flow)).toBe(false);
+      expect(() => refuseTracked(flow)).not.toThrow();
+      // Another folder of the same repository is still git's.
+      expect(tracked(join(dir, 'elsewhere', 'walk'))).toBe(true);
+      // A folder that is there already is asked the same way.
+      mkdirSync(flow, { recursive: true });
+      expect(tracked(flow)).toBe(false);
     });
 
     it('lets CASE_STUDIES_DIR override it for one run', () => {
@@ -332,8 +358,8 @@ describe('case study capture', () => {
     });
 
     it('breaks a long path in mono text anywhere, so a phone-wide page never scrolls sideways', () => {
-      // The hint names the frames folder, ../Portfolio/case_studies/<app>/flows/<flow>/,
-      // whose slashes are no break: a long enough flow name ran it past 390 px.
+      // The hint names the frames folder, <caseStudies>/flows/<flow>/, whose
+      // slashes are no break: a long enough flow name ran it past 390 px.
       const template = readFileSync(join(__dirname, '../case_studies/writeup.template.html'), 'utf8');
       expect(template).toMatch(/^\.mono \{[^}]*overflow-wrap: anywhere;/m);
     });

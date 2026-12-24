@@ -27,7 +27,8 @@ Three deliverables, every time:
    findings and pinned on the board as a note under its frame.
 
 `<boards>` is `boards/` under the project's `caseStudies` folder, beside
-`flows/` (`underway.config.json`). `<tooling>` is
+`flows/` (`underway.config.json`; the folder is the project's own, and its
+`.gitignore` lists it). `<tooling>` is
 `vendor/UnderwayEngine/tooling`. `<flow skill>` is
 `<tooling>/skills/build-ux-flow.md`: this skill films the way it does and
 logs findings the way it does, and says here only what differs. Run every
@@ -189,8 +190,8 @@ would want pointed out, not every nit, since the owner is the reviewer.
   `vendor/UnderwayEngine`, also run jest inside it, and commit there first
   (`CLAUDE.shared.md`, "Submodule").
 - Commit (one commit per board, new flows with it); do not push. The
-  frames, `board.json` and the canvas's files live outside this repository:
-  say where they are; do not commit them from here.
+  frames, `board.json` and the canvas's files are in a folder git ignores:
+  say where they are; nothing of them is committed.
 - Report to the user:
   - the canvas's link, and that comments go on it (pin one, or highlight
     a word), and a word retyped on it is a suggestion

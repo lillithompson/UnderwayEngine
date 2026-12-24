@@ -11,7 +11,7 @@ import { join } from 'node:path';
 /* eslint-disable @typescript-eslint/no-var-requires */
 const {
   ACTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send,
-  serverOf, sessionOptions, settle, start, stroke, swipeEnds, tracked, whatIsAt, wordSaying, wordsFor,
+  serverOf, sessionOptions, settle, start, stroke, swipeEnds, whatIsAt, wordSaying, wordsFor,
 } = require('../case_studies/panel.js');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
@@ -151,14 +151,10 @@ describe('where a session is kept', () => {
   });
   afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
-  it('is a folder git ignores, or one in no repository', async () => {
-    const dir = join(repo, 'ux-panels', 'run', 'maya');
-    expect(tracked(dir)).toBe(true);
-    await expect(start(dir, {})).rejects.toThrow('would take a session\'s files. Keep sessions in the project\'s ux-panels/');
-    expect(existsSync(dir)).toBe(false);
-    writeFileSync(join(repo, '.gitignore'), 'ux-panels/\n');
-    expect(tracked(dir)).toBe(false);
-    expect(tracked(join(repo, 'elsewhere', 'maya'))).toBe(true);
+  it('is never a folder git would take: start refuses it and makes nothing', async () => {
+    const dir = join(repo, 'ux-studies', 'panels', 'run', 'maya');
+    await expect(start(dir, {})).rejects.toThrow('is in a repository that would take these files');
+    expect(existsSync(join(repo, 'ux-studies'))).toBe(false);
   });
 });
 

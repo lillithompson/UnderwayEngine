@@ -16,7 +16,11 @@ Three deliverables, every time:
    `docs/ux_suggestions.md`.
 
 `<flows>` is `flows/` under the project's `caseStudies` folder
-(`underway.config.json`, `../Portfolio/case_studies` by default).
+(`underway.config.json`, `ux-studies` by default): a folder of the project's
+own that its `.gitignore` lists, since what a flow films is made again at
+will and never checked in. The harness refuses a folder whose files git
+would take, so a project that has not listed it yet is told so at the first
+frame: add the folder to `.gitignore` and film again.
 `<tooling>` below is `vendor/UnderwayEngine/tooling`. Run every command from
 the project's root.
 
@@ -247,8 +251,8 @@ and an unnumbered "Not yet covered" section.
   also run jest inside it, and commit there first (`CLAUDE.shared.md`,
   "Submodule"). Fix any failures.
 - Stop any local backend you started.
-- Commit it (one commit per flow); do not push. The frames and writeup live
-  outside this repository, so say where they are; do not commit them from here.
+- Commit it (one commit per flow); do not push. The frames and writeup are in
+  a folder git ignores, so say where they are; nothing of them is committed.
 - Report to the user:
   - the artifact link
   - the frames directory and count

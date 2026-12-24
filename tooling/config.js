@@ -18,8 +18,9 @@
  *                     spliced into the shared reviewer brief
  *   backendSchema     the wire schema a deployed backend shares with the
  *                     app (ship refuses to push a change to it unpushed)
- *   caseStudies       where /build-ux-flow's frames and writeups go, relative
- *                     to the repository root (case_studies/paths.js)
+ *   caseStudies       the project's own folder for what the UX skills
+ *                     make, a folder to a skill, relative to the repository
+ *                     root; its .gitignore lists it (case_studies/paths.js)
  *   docPaths          check-doc-paths' lists: `docs` (the files it reads),
  *                     `generated` (names correct to write and absent from a
  *                     clean checkout), `prose` (regex strings for words that
@@ -58,9 +59,13 @@ function sharedAlwaysReview(cfg) {
   return list;
 }
 
+/** The project's own folder for what the UX skills make, when its config
+ *  names none (case_studies/paths.js). A doc may name it: git ignores it. */
+const DEFAULT_CASE_STUDIES = 'ux-studies';
+
 const DEFAULT_DOC_PATHS = {
   docs: ['README.md', 'CLAUDE.md'],
-  generated: ['ios', 'dist', 'web-bundle', 'node_modules', '.expo', 'expo-env.d.ts'],
+  generated: ['ios', 'dist', 'web-bundle', 'node_modules', '.expo', 'expo-env.d.ts', DEFAULT_CASE_STUDIES],
   prose: [],
   extensions: [
     '.ts', '.tsx', '.js', '.jsx', '.json', '.md', '.yml', '.yaml', '.png',
@@ -89,7 +94,7 @@ function loadConfig(root) {
     copySources: raw.copySources || null,
     reviewerAddendum: raw.reviewerAddendum || null,
     backendSchema: raw.backendSchema || 'backend/src/validation.ts',
-    caseStudies: raw.caseStudies || '../Portfolio/case_studies',
+    caseStudies: raw.caseStudies || DEFAULT_CASE_STUDIES,
   };
   cfg.alwaysReview = [...sharedAlwaysReview(cfg), ...(raw.alwaysReview || []).map((s) => new RegExp(s))];
   const dp = raw.docPaths || {};
@@ -102,4 +107,4 @@ function loadConfig(root) {
   return cfg;
 }
 
-module.exports = { CONFIG_FILE, DEFAULT_DOC_PATHS, loadConfig, readConfig, sharedAlwaysReview };
+module.exports = { CONFIG_FILE, DEFAULT_CASE_STUDIES, DEFAULT_DOC_PATHS, loadConfig, readConfig, sharedAlwaysReview };
