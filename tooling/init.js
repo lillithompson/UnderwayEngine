@@ -20,6 +20,8 @@
  *                                  tooling/skills/build-ux-flow.md
  *   .claude/skills/create-review-board/SKILL.md   a stub that follows
  *                                  tooling/skills/create-review-board.md
+ *   .claude/skills/generate-ux-suggestions/SKILL.md   a stub that follows
+ *                                  tooling/skills/generate-ux-suggestions.md
  *   .github/workflows/submodule-pointer-check.yml
  *   package.json                   the scripts review, review:pending,
  *                                  review:check, ship, check:doc-paths,
@@ -93,6 +95,23 @@ own \`.claude/skills/\`). The project's values are in
 \`scripts/case_studies/README.md\`.
 `;
 
+const UX_SUGGESTIONS_STUB = `---
+name: generate-ux-suggestions
+description: Have a fresh agent read one presentation about the app's user experience (an artifact link or a file, however it was made) and draft what the app should change, then file each suggestion where the project keeps its findings, a report apiece. Only when the user asks, e.g. "/generate-ux-suggestions https://claude.ai/artifact/…".
+argument-hint: <the presentation: an artifact link or a file> [the most suggestions] [drafts only]
+disable-model-invocation: true
+---
+
+# Generate UX suggestions from a presentation
+
+The presentation, and anything said of the run: **$ARGUMENTS**
+
+Follow \`${TOOLING}/skills/generate-ux-suggestions.md\` — the shared skill
+text, which this stub exists to point at (a skill has to live in the
+project's own \`.claude/skills/\`). The project's values are in
+\`scripts/case_studies/README.md\`.
+`;
+
 function root() {
   return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 }
@@ -141,6 +160,7 @@ function init(argv, dir = root()) {
   put(dir, '.claude/skills/uw-ship/SKILL.md', SKILL_STUB);
   put(dir, '.claude/skills/build-ux-flow/SKILL.md', UX_FLOW_STUB);
   put(dir, '.claude/skills/create-review-board/SKILL.md', REVIEW_BOARD_STUB);
+  put(dir, '.claude/skills/generate-ux-suggestions/SKILL.md', UX_SUGGESTIONS_STUB);
   put(dir, '.github/workflows/submodule-pointer-check.yml',
     fs.readFileSync(path.join(__dirname, 'workflows', 'submodule-pointer-check.yml'), 'utf8'));
   const pkgFile = path.join(dir, 'package.json');

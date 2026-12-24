@@ -2,8 +2,8 @@
 
 /**
  * Where what a project's UX skills make goes: its filmed flows, its review
- * boards and its panel sessions, a folder to a skill under one folder in
- * the project. It is working output, made again at will and never checked
+ * boards, its panel sessions and its drafted suggestions, a folder to a
+ * skill under one folder in the project. It is working output, made again at will and never checked
  * in, so the project's .gitignore lists the folder and every tool that
  * writes there first asks that it does (`refuseTracked`). The folder is
  * `caseStudies` in the project's underway.config.json (tooling/config.js),
@@ -36,6 +36,9 @@ function caseStudyPaths(root = projectRoot(), env = process.env) {
     /** The folder of one UX panel run, or of a session in it:
      *  <caseStudies>/panels/<run>[/<session>] (panel.js). */
     panelDir: (...parts) => path.join(caseStudies, 'panels', ...parts),
+    /** The folder of one run of drafted UX suggestions:
+     *  <caseStudies>/suggestions/<run> (suggestions.js). */
+    suggestionDir: (...parts) => path.join(caseStudies, 'suggestions', ...parts),
     captureDir: path.join(env.TMPDIR || os.tmpdir(), `${cfg.name}-capture`),
   };
 }
