@@ -67,6 +67,8 @@ describe('screenWords: the words on a frame', () => {
     const words = screenWords();
     expect(words.screen).toEqual({ width: 390, height: 844 });
     expect(words.shown.map((w: { text: string }) => w.text)).toEqual(['Name it', 'Back', 'Next']);
+    // Each with its box, which a panel's person aims at (panel.js).
+    expect(words.shown[2]).toEqual({ text: 'Next', x: 200, y: 700, w: 100, h: 20 });
     expect(words.labels).toEqual([]);
   });
 

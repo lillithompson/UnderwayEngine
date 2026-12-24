@@ -27,6 +27,9 @@ function caseStudyPaths(root = projectRoot(), env = process.env) {
     caseStudies,
     /** The folder of one filmed flow: <caseStudies>/flows/<flow>[/<sub>]. */
     flowDir: (...parts) => path.join(caseStudies, 'flows', ...parts),
+    /** The folder of one UX panel run, or of a session in it:
+     *  <caseStudies>/panels/<run>[/<session>] (panel.js). */
+    panelDir: (...parts) => path.join(caseStudies, 'panels', ...parts),
     captureDir: path.join(env.TMPDIR || os.tmpdir(), `${cfg.name}-capture`),
   };
 }

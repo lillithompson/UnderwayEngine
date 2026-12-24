@@ -158,7 +158,8 @@ function labelled({ wanted, selector }) {
  * board's list beside the frame (build-board.js). `shown` is each visible
  * element's own text (a field's value, or its placeholder when empty) in
  * reading order, top to bottom and then left to right, in the capitals
- * its style draws it in; `labels` the
+ * its style draws it in, with its box (x, y, w, h, CSS px: where a
+ * panel's person aims a finger at it, panel.js); `labels` the
  * accessible names that say something the screen does not show (an icon
  * button's); `screen` the viewport in CSS px, the frame's own size. An
  * element counts when it is on screen, not hidden by its style or an
@@ -214,7 +215,7 @@ function screenWords() {
     const r = e.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw)) continue;
     if (isHidden(e) || !onTop(e, r)) continue;
-    const at = { x: Math.round(r.left), y: Math.round(r.top) };
+    const at = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
     if (own) shown.push({ text: field ? own : asDrawn(e, own), ...at });
     if (label && label !== own && label !== clean(e.innerText)) labels.push({ text: label, ...at });
   }
