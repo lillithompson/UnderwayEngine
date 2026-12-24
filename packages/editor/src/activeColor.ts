@@ -81,8 +81,8 @@ export function toRGB(color: RGBColor): RGBColor {
 
 // ── Recently used colors ────────────────────────────────────────────
 // The colour picker's ONE swatch row, after the eyedropper: white and
-// black, which never leave it or move, then the five colours last worked
-// in, most recent first. It is the whole palette the picker offers — the
+// black, which never leave it or move, then the five colours last brought
+// into it, newest first. It is the whole palette the picker offers — the
 // fixed nine-swatch grid it used to show underneath is gone, because a row
 // that answers "the colours I am using" is worth more of that space than
 // one that answers "the colours this app shipped with".
@@ -90,7 +90,9 @@ export function toRGB(color: RGBColor): RGBColor {
 // A colour counts as USED when the picker closes on it (EditorShell's
 // onConfirm), not while the wheel is being dragged: the row must not
 // reshuffle under the finger that is picking from it, and a sweep of a hue
-// handle is one colour chosen, not fifty. Persisted beside lastColor
+// handle is one colour chosen, not fifty. Nor does it reshuffle between
+// visits for a colour it already holds: people go back to a square by where
+// it is, so only a colour NEW to the row moves the others along. Persisted beside lastColor
 // (AppSettings.recentColors) so the palette a user actually works in
 // follows them across pages.
 
@@ -110,8 +112,8 @@ export const FIXED_COLORS: readonly RGBColor[] = [
 /** What the row holds before anyone has picked anything, and what a short
  *  stored list is padded back up to: a spectrum to start from, in the order
  *  the row reads. They are exact sRGB primaries so the wheel round-trips to
- *  each one precisely, and tapping a hue puts it at the head of the recents
- *  like any other pick. */
+ *  each one precisely, and tapping one leaves it where it is, like any
+ *  other colour the row holds. */
 export const DEFAULT_RECENT_COLORS: readonly RGBColor[] = [
   ...FIXED_COLORS,
   { r: 255, g: 0, b: 0 },     // red
@@ -134,13 +136,16 @@ function swatchRow(colors: readonly RGBColor[]): RGBColor[] {
   return row;
 }
 
-/** Add a closed picker's colour to the row, next after white and black:
- *  exact-RGB dupes collapse into the new head (a re-pick refreshes recency,
- *  never repeats a swatch), and the rightmost falls off past
- *  {@link RECENT_COLORS_MAX}. White and black are in the row already, so
- *  picking one moves nothing. */
+/** Add a closed picker's colour to the row. One that is in it already
+ *  (exact RGB; white and black always are) leaves every square where it
+ *  stands: a row that put each pick at its head would have a different
+ *  colour under the finger every time. Only a colour new to the row goes in,
+ *  next after white and black, and the rightmost falls off past
+ *  {@link RECENT_COLORS_MAX}, however lately it was used: the row is in the
+ *  order the colours came into it. */
 export function pushRecentColor(recent: readonly RGBColor[], color: RGBColor): RGBColor[] {
-  return swatchRow([toRGB(color), ...recent]);
+  const row = swatchRow(recent);
+  return row.some((c) => sameRGB(c, color)) ? row : swatchRow([toRGB(color), ...row]);
 }
 
 /** Parse the persisted row ('#RRGGBB' each), put white and black at its head

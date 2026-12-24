@@ -170,13 +170,25 @@ describe('the colour picker’s swatch row (recently used)', () => {
       .toEqual([WHITE, BLACK, ORANGE, RED]);
   });
 
-  test('newest first, and a re-pick refreshes recency instead of repeating', () => {
+  test('newest first, and a colour already in the row keeps its square', () => {
     let recent = pushRecentColor([], RED);
     recent = pushRecentColor(recent, GREEN);
     recent = pushRecentColor(recent, BLUE);
     expect(recent).toEqual([WHITE, BLACK, BLUE, GREEN, RED]);
-    recent = pushRecentColor(recent, RED);
-    expect(recent).toEqual([WHITE, BLACK, RED, BLUE, GREEN]);
+    for (const again of [RED, GREEN, BLUE]) {
+      expect(pushRecentColor(recent, again)).toEqual([WHITE, BLACK, BLUE, GREEN, RED]);
+    }
+    // Only a colour new to the row goes in after black and moves the rest.
+    expect(pushRecentColor(recent, ORANGE)).toEqual([WHITE, BLACK, ORANGE, BLUE, GREEN, RED]);
+  });
+
+  test('a pick from a full row moves nothing, and does not save a colour from the end', () => {
+    const row = resolveRecentColors(undefined);
+    for (const c of row) expect(pushRecentColor(row, c)).toEqual(row);
+    // The last square was just used again, and is still the next to go.
+    const last = row[RECENT_COLORS_MAX - 1];
+    expect(pushRecentColor(pushRecentColor(row, last), ORANGE))
+      .toEqual([WHITE, BLACK, ORANGE, ...row.slice(2, -1)]);
   });
 
   test('the row is seven cells, and the RIGHTMOST is the one dropped', () => {
