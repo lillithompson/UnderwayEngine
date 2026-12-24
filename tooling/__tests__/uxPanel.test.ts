@@ -240,6 +240,9 @@ describe('what a panel\'s sessions come to', () => {
       'finding 3: shows nothing of maya, who is named',
     ]);
     expect(findingsProblems(sessions, { ...FINDINGS, findings: [] })).toEqual(['there are no findings']);
+    // What a run cannot say shares one card: its sentences are held to that card together.
+    expect(findingsProblems(sessions, { ...FINDINGS, limits: [] })).toEqual([]);
+    expect(findingsProblems(sessions, { ...FINDINGS, limits: ['x'.repeat(LIMITS.limits / 2), 'y'.repeat(LIMITS.limits / 2)] })).toEqual([`limits, together, is ${LIMITS.limits + 1} characters, over ${LIMITS.limits}`]);
   });
 
   describe('read from a run\'s folder', () => {
@@ -298,6 +301,15 @@ describe('a panel\'s deck', () => {
       expect(s.html).toContain('<p class="foot">FERN \u00b7 UX PANEL \u00b7 24 DECEMBER 2026</p>');
     }
     expect(slide('9ff8afef')).toContain('2 simulated people, 1 of them got there');
+    // A run with no goal has nowhere to get: its people finished their look, or gave up.
+    const open: Slide[] = slidesOf({ panel: { ...panel, goal: null }, sessions, findings, shots, assets, theme: themeWith({ app: 'Fern' }), coverId: '9ff8afef' });
+    const openText = open.map((s) => s.html).join('\n');
+    expect(openText).not.toContain('got there');
+    expect(open[0].html).toContain('2 simulated people, 1 of them finished their look');
+    expect(openText).toContain('1 of 2 finished their look');
+    expect(openText).toContain('green finished their look, pink gave up.');
+    // A results row's label keeps its own width however long its bar, so it never runs under the quote.
+    expect(slide('results-1')).toContain('flex:none; min-width:');
     expect(slide('method')).toContain('Each was asked: \u201cMake a robot.\u201d');
     expect(slide('people-1')).toContain('June, 41');
     expect(slide('people-1')).toContain('gave up, 2 of 40 actions, ease 2/7');

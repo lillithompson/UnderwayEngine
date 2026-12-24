@@ -76,6 +76,9 @@ const TWO_QUOTES_MAX = 200;
 /** What a person would tell a friend, on their row of the results: two
  *  lines of it. */
 const FRIEND_MAX = 110;
+/** A results row's bar and the label after it, together: a full bar leaves
+ *  the label room for its longest words ("60 OF 60 · EASE 7/7"). */
+const RESULT_WIDTH = 740;
 const KIND_WORDS = { blocked: 'Blocked', slowed: 'Slowed', annoyed: 'Annoyed', liked: 'What went well' };
 
 /** "Maya, June and Sam". */
@@ -176,6 +179,8 @@ ${body}
 `;
   const tallies = Object.fromEntries(people.map((x) => [x.id, tally(sessions[x.id])]));
   const finished = people.filter((x) => tallies[x.id].result === 'done').length;
+  /** What ending a session comes to: a run with no goal has nowhere to get. */
+  const got = panel.goal ? 'got there' : 'finished their look';
   const groupName = (id) => panel.groups.find((g) => g.id === id)?.name || id;
   const screenWord = (d) => (d === 'phone' ? 'phone' : 'tablet');
   const seenBy = (s) => `What ${name(s.person)} was looking at, ${when(s.step)}.`;
@@ -221,7 +226,7 @@ ${body}
       eyebrow(`UX panel \u00b7 ${day}`),
       `<h1 style="margin:0; ${F.title}; font-size:96px; line-height:1.08; color:${C.ink}">${esc(typeset(findings.title))}</h1>`,
       p(`${F.text}; font-size:40px; line-height:1.3; color:${C.body}`, findings.lede),
-      p(`${F.note}; font-size:48px; line-height:1.12; color:${C.accent}`, `${people.length} simulated people, ${finished} of them got there`),
+      p(`${F.note}; font-size:48px; line-height:1.12; color:${C.accent}`, `${people.length} simulated people, ${finished} of them ${got}`),
     ),
     first ? [shot(first, seenBy(first))] : [],
   ), `${people.length} simulated people, each driving the app\u2019s web build on their own screen. Everything here is a hypothesis to check with real people.`);
@@ -246,7 +251,7 @@ ${cards(...some.map((x, j) => {
       h3(`${x.name}, ${x.age}`),
       p(`${F.label}; font-size:24px; line-height:1.3; letter-spacing:1px; color:${C.soft}`, `${groupName(x.group)} \u00b7 ${screenWord(x.device)}${x.reads === 'skim' ? ' \u00b7 skims' : ''}`.toUpperCase()),
       text(x.about, 24),
-      p(`${F.note}; font-size:34px; line-height:1.12; color:${C.accent}`, `${t.result === 'done' ? 'got there' : 'gave up'}, ${t.used} of ${t.actions} actions${t.ease ? `, ease ${t.ease}/7` : ''}`));
+      p(`${F.note}; font-size:34px; line-height:1.12; color:${C.accent}`, `${t.result === 'done' ? got : 'gave up'}, ${t.used} of ${t.actions} actions${t.ease ? `, ease ${t.ease}/7` : ''}`));
   }))}`, 'Each person is a record the session holds them to: their screen, whether they skim, and their patience in actions.');
   }
 
@@ -258,19 +263,19 @@ ${cards(...findings.takeaways.map((t, k) => card(k, p(`${F.title}; font-size:88p
   for (let k = 0; k < people.length; k += ROWS_PER_SLIDE) {
     const some = people.slice(k, k + ROWS_PER_SLIDE);
     const n = Math.floor(k / ROWS_PER_SLIDE) + 1;
-    add(`results-${n}`, 'summary', `${head('How each person got on', `${finished} of ${people.length} got there`)}
+    add(`results-${n}`, 'summary', `${head('How each person got on', `${finished} of ${people.length} ${got}`)}
 <div style="display:flex; flex-direction:column; gap:22px">
 ${some.map((x) => {
     const t = tallies[x.id];
     return `<div style="display:flex; align-items:center; gap:24px">
 ${p(`${F.text}; font-weight:700; font-size:28px; line-height:1.2; color:${C.ink}; width:200px`, x.name)}
 <div style="width:${Math.round((t.used / most) * 420)}px; height:48px; background:${t.result === 'done' ? C.liked : C.blocked}; border:3px solid ${C.ink}; border-radius:14px"></div>
-${p(`${F.label}; font-size:24px; letter-spacing:1px; color:${C.soft}; width:${220 + 420 - Math.round((t.used / most) * 420)}px; white-space:nowrap`, `${t.used} of ${t.actions}${t.ease ? ` \u00b7 ease ${t.ease}/7` : ''}`.toUpperCase())}
+${p(`${F.label}; font-size:24px; letter-spacing:1px; color:${C.soft}; flex:none; min-width:${RESULT_WIDTH - Math.round((t.used / most) * 420)}px; white-space:nowrap`, `${t.used} of ${t.actions}${t.ease ? ` \u00b7 ease ${t.ease}/7` : ''}`.toUpperCase())}
 ${p(`${F.note}; font-size:32px; line-height:1.15; color:${C.accent}; flex:1; min-width:0`, `\u201c${clip(straight(sessions[x.id].notes?.friend || sessions[x.id].said || ''), FRIEND_MAX)}\u201d`)}
 </div>`;
   }).join('\n')}
 </div>
-<div style="margin-top:28px">${small('A bar is the actions a person used, of their patience: green got there, pink gave up. The handwriting is what each would tell a friend.')}</div>`,
+<div style="margin-top:28px">${small(`A bar is the actions a person used, of their patience: green ${got}, pink gave up. The handwriting is what each would tell a friend.`)}</div>`,
     'Looking is free; every touch, drag and typed word is an action.');
   }
 

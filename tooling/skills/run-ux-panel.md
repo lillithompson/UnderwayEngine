@@ -239,7 +239,7 @@ For each person, at most four at once:
      "looking at" in their record, and at "end" the last one they saw.
      Open that picture and look before you choose it.
    - Lengths: a title 64 characters at most, "what" 360, the lede 220, a
-     takeaway's title 60 and its text 230.
+     takeaway's title 60 and its text 230, the limits 320 together.
    - The three takeaways are what to remember if nothing else is read.
    - Call things what the screen calls them, in plain words. No fixes.
 

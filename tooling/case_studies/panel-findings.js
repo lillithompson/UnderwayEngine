@@ -44,7 +44,7 @@ const KINDS = ['blocked', 'slowed', 'annoyed', 'liked'];
 const EXIT = ['ease', 'friend', 'best', 'worst'];
 const DEFAULT_MAX = 8;
 /** The longest of each text a slide has room for (build-panel-deck.js). */
-const LIMITS = { title: 64, lede: 220, what: 360, quote: 150, takeawayTitle: 60, takeawayText: 230 };
+const LIMITS = { title: 64, lede: 220, what: 360, quote: 150, takeawayTitle: 60, takeawayText: 230, limits: 320 };
 const TAKEAWAYS = 3;
 /** The most screens one finding's slide shows. */
 const SHOTS_MAX = 2;
@@ -175,6 +175,7 @@ function findingsProblems(sessions, f, { max = DEFAULT_MAX } = {}) {
     if (evidence.filter((e) => e.shot).length > SHOTS_MAX) out.push(`${at}: shows more than ${SHOTS_MAX} screens`);
   });
   if (f.limits !== undefined && (!Array.isArray(f.limits) || f.limits.some((l) => typeof l !== 'string'))) out.push('limits is a list of sentences');
+  else if (f.limits?.length) long('limits, together,', f.limits.join(' '), LIMITS.limits);
   return out;
 }
 
