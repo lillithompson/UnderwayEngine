@@ -2,10 +2,11 @@
 
 /**
  * Where what a project's UX skills make goes: its filmed flows, its review
- * boards, its panel sessions and its drafted suggestions, a folder to a
- * skill under one folder in the project. It is working output, made again at will and never checked
- * in, so the project's .gitignore lists the folder and every tool that
- * writes there first asks that it does (`refuseTracked`). The folder is
+ * boards, its panel sessions and its drafted suggestions. One folder in
+ * the project holds them, a folder to a skill. It is working output, made
+ * again at will and never checked in, so the project's .gitignore lists
+ * the folder and every tool that writes there first asks that it does
+ * (`refuseTracked`). The folder is
  * `caseStudies` in the project's underway.config.json (tooling/config.js),
  * and CASE_STUDIES_DIR overrides it for one run. Scratch files (the web
  * build, the built page) go under `<tmp>/<name>-capture`.

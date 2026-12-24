@@ -176,4 +176,4 @@ function init(argv, dir = root()) {
 
 if (require.main === module) process.exitCode = init(process.argv.slice(2));
 
-module.exports = { init, packageJsonWith, REVIEW_BOARD_STUB, SCRIPTS, SKILL_STUB, TOOLING, UX_FLOW_STUB };
+module.exports = { init, packageJsonWith, REVIEW_BOARD_STUB, SCRIPTS, SKILL_STUB, TOOLING, UX_FLOW_STUB, UX_SUGGESTIONS_STUB };
