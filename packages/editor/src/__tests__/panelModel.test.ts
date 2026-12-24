@@ -477,11 +477,13 @@ describe('buildPanelModel', () => {
     const hostPages = { id: 'bot_a', pages: [{ key: 'processes', label: 'Processes', rows: [] }] };
     const hostCommonActions = [{ key: 'points', label: 'Vertices', icon: 'vector-polygon', on: false, onPress() {} }];
     const m = modelOf(select(session, shapeId), {
-      hostPages, hiddenCommonActions: ['duplicate'], hostCommonActions,
+      hostPages, hiddenCommonActions: ['duplicate'], hostCommonActions, hostCommonWords: true,
     });
     expect(m.hostPages).toBe(hostPages);
     expect(m.hiddenCommonActions).toEqual(['duplicate']);
     expect(m.hostCommonActions).toBe(hostCommonActions);
+    expect(m.hostCommonWords).toBe(true);
+    expect(modelOf(select(session, shapeId)).hostCommonWords).toBeUndefined();
     // An app with no host pages passes none, and the panel falls through to
     // the kind's own row.
     expect(modelOf(select(session, shapeId)).hostPages).toBeUndefined();

@@ -677,6 +677,8 @@ export interface PanelModelInput {
   hostPages?: HostPagesModel;
   hiddenCommonActions?: readonly CommonAction[];
   hostCommonActions?: readonly HostCommonAction[];
+  /** The host's buttons and Properties wear their words (ObjectPropertiesModel.hostCommonWords). */
+  hostCommonWords?: boolean;
   /** The colour in hand: a first border and a pattern's fallback ink. */
   currentColor: RGBColor;
   /** Which stop of a gradient fill the Fill page has selected. */
@@ -697,7 +699,7 @@ export interface PanelModelInput {
 export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
   const {
     session, facts: f, visible, safeTop, hiddenShapePages, fillColorNote, shapePatternFills, fonts,
-    copiesSticky, offsetSticky, offsetFit, hostPages, hiddenCommonActions, hostCommonActions, currentColor, svgFillSelectedStop,
+    copiesSticky, offsetSticky, offsetFit, hostPages, hiddenCommonActions, hostCommonActions, hostCommonWords, currentColor, svgFillSelectedStop,
     defaultFrameBackground,
   } = input;
   const {
@@ -1101,6 +1103,7 @@ export function buildPanelModel(input: PanelModelInput): ObjectPropertiesModel {
     hostPages,
     hiddenCommonActions,
     hostCommonActions,
+    hostCommonWords,
     // Frame options (background / shadow / border / ungroup). Gated on an
     // unlocked frame — a locked frame shows only the common actions.
     showFrameOptions: frameEditable,

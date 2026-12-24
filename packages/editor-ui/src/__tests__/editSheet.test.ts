@@ -478,7 +478,7 @@ describe('the common row ends on Properties, the way in', () => {
   const row = PANEL.slice(PANEL.indexOf('const row1: React.ReactNode[] = ['), PANEL.indexOf('// The sheet\'s type tabs'));
 
   it('stands where Delete did, and opens the sheet through the one opener', () => {
-    expect(row).toContain('<GridButton key="properties" label="Properties" icon="tune" onPress={openSheet} compact={compact} />');
+    expect(row).toContain('<GridButton key="properties" label="Properties" icon="tune" onPress={openSheet} compact={compact} word={model.hostCommonWords} />');
     // The two traded places: Properties after Duplicate, Delete LAST —
     // the one press that takes the object off the page, at the end of the
     // row and away from everything that merely changes it.

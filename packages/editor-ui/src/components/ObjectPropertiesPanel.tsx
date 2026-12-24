@@ -92,7 +92,9 @@ import {
 //
 //   common — rotate / flip / copy / lock / delete, as bare icons: universal
 //            enough to need no caption. Every selection has this page, first,
-//            and it is the row the panel itself shows.
+//            and it is the row the panel itself shows. A host's own buttons
+//            and Properties are not universal, and a host may give them
+//            their words under the icon (hostCommonWords).
 //   edit   — the EDIT SHEET (components/EditSheet.tsx): every option the
 //            selection's KIND offers (images: crop / effects / border /
 //            opacity; text: edit / type / align / effects) followed by what
@@ -253,8 +255,10 @@ const CommonTipsContext = createContext<CommonTips | null>(null);
 // rather than spreading a window apart, and the one under the pointer is lit
 // and names itself — `label`, and `shortcut` where the host binds a key —
 // in a label over the panel (logic/panelLayout.ts, report f651fb58).
-function GridButton({ label, icon, iconColor, pressed, onPress, compact, shortcut }: {
+function GridButton({ label, icon, iconColor, pressed, onPress, compact, shortcut, word }: {
   label: string;
+  /** Show `label` under the icon as well (the model's hostCommonWords). */
+  word?: boolean;
   icon: string;
   iconColor?: string;
   /** Is what the button turns on, on: spoken with the label. Not said of one that only does something. */
@@ -295,6 +299,9 @@ function GridButton({ label, icon, iconColor, pressed, onPress, compact, shortcu
       style={tips ? [styles.gridButton, styles.gridButtonFine, hovered && styles.gridButtonHovered] : styles.gridButton}
     >
       <MaterialCommunityIcons name={icon as MCIName} size={glyphSize} color={iconColor ?? ICON_COLOR} />
+      {word ? (
+        <Text style={[styles.gridWord, { color: iconColor ?? ICON_COLOR }]} numberOfLines={1}>{label}</Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -2194,6 +2201,7 @@ export function ObjectPropertiesPanel({
         pressed={a.on}
         onPress={a.onPress}
         compact={compact}
+        word={model.hostCommonWords}
       />
     )),
     // …then the way into the type pages: the sheet the row's sideways swipe
@@ -2203,7 +2211,7 @@ export function ObjectPropertiesPanel({
     // on the row (2026-09-11), the two sharing one seat; they have a seat
     // each again, Lock to its left.
     ...(hasOptions
-      ? [<GridButton key="properties" label="Properties" icon="tune" onPress={openSheet} compact={compact} />]
+      ? [<GridButton key="properties" label="Properties" icon="tune" onPress={openSheet} compact={compact} word={model.hostCommonWords} />]
       : []),
   ];
   // …less the buttons this selection withholds (hiddenCommonActions): a
@@ -2549,6 +2557,10 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   gridButton: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },
+  // A button's word under its icon (hostCommonWords): small enough that
+  // the icon and the word stand in the row's 48 together, and cut short
+  // rather than wrapped where a narrow row leaves a word too little room.
+  gridWord: { fontSize: 10, lineHeight: 12, marginTop: 1, paddingHorizontal: 2 },
   // Under a fine pointer: a square at most, so the row gathers in the
   // middle (gridRow's justifyContent) — and still shares a narrow window's
   // width as the row does on a phone — lit while the pointer is on it.

@@ -110,4 +110,19 @@ describe('the host’s own buttons on the common row (hostCommonActions)', () =>
     // Its key cannot be one of the row's own, so no withheld action takes it away.
     expect(row).toContain('key={`host:${a.key}`}');
   });
+
+  it('wears its word under the icon where the host asks (hostCommonWords; DrawBots report e3a86fc8)', () => {
+    expect(ADAPTER).toContain('hostCommonWords?: boolean;');
+    const row = PANEL.slice(PANEL.indexOf('const row1: React.ReactNode[] = ['), PANEL.indexOf('const hiddenCommon = '));
+    // The host's buttons and Properties, and nothing else on the row: the
+    // universal buttons stay bare icons.
+    expect(row.split('word={model.hostCommonWords}').length - 1).toBe(2);
+    expect(row).toMatch(/key="properties"[^\n]*word=\{model\.hostCommonWords\}/);
+    expect(row).not.toMatch(/key="(rotate|flipH|flipV|copy|delete)"[^\n]*word=/);
+    // One line under the icon, in the icon's own colour (lit with it), cut
+    // short rather than wrapped, within the row's 48.
+    expect(PANEL).toContain('<Text style={[styles.gridWord, { color: iconColor ?? ICON_COLOR }]} numberOfLines={1}>{label}</Text>');
+    expect(PANEL).toContain("gridButton: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },");
+    expect(PANEL).toContain('gridWord: { fontSize: 10, lineHeight: 12, marginTop: 1, paddingHorizontal: 2 },');
+  });
 });

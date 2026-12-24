@@ -907,6 +907,13 @@ export interface ObjectPropertiesModel {
   hiddenCommonActions?: readonly CommonAction[];
   /** The host's own buttons on the common row (see HostCommonAction), before Properties. */
   hostCommonActions?: readonly HostCommonAction[];
+  /** The host's own buttons and Properties wear their word under the icon,
+   *  in the row's small type, within the row's height (DrawBots report
+   *  e3a86fc8: a tiling's Vertices, Reset and Properties, which a person
+   *  new to them would not press bare). The universal buttons — Rotate,
+   *  the mirrors, Duplicate, Lock, Delete — stay bare icons. Left out,
+   *  every button is a bare icon, its word spoken and shown on hover. */
+  hostCommonWords?: boolean;
   /** Selection is a vector (SVG) object: the panel's second row shows that
    *  subtype's option menu — see `svgSubtype` for which one, and
    *  `SVG_EDIT_OPTIONS` for the options each subtype offers. Mutually
