@@ -155,10 +155,19 @@ describe('a muted segment holds its seat, greyed, and refuses the press', () => 
   test('the action carries `muted` down to its segment, which is disabled and says so', () => {
     expect(CAPSULE).toContain('muted?: boolean;');
     expect(CAPSULE).toContain('muted={!!muted}');
-    // Disabled unless it has a hold to take; its tap is refused either way.
-    expect(CAPSULE).toContain('disabled={muted && !hold}');
-    expect(CAPSULE).toContain('onPress={muted ? undefined : press}');
+    // Disabled unless it has a hold to take or a host to explain the lock;
+    // its action is refused either way.
+    expect(CAPSULE).toContain('disabled={muted && !hold && !onMutedPress}');
+    expect(CAPSULE).toContain('onPress={muted ? onMutedPress : press}');
     expect(CAPSULE).toContain('accessibilityState={{ disabled: muted }}');
+  });
+
+  test('a muted tap goes to the host’s onMutedPress, which says why (report a5ecc6e4)', () => {
+    expect(CAPSULE).toContain('onMutedPress?: (action: A) => void;');
+    expect(CAPSULE).toContain('onMutedPress={onMutedPress ? () => onMutedPress(action) : undefined}');
+    // The muted tap skips `press`, so the action never runs and the light
+    // haptic and the bounce are not given: the host's word is the answer.
+    expect(CAPSULE).not.toMatch(/muted \? press/);
   });
 
   test('it wears the chrome’s one greying: the muted wash and the faded ink', () => {

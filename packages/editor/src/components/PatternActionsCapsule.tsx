@@ -81,7 +81,7 @@ function bounceSpring(scale: Animated.Value, from: number): Animated.CompositeAn
  *  with nothing lighting up to say so, are felt to land.
  *  The word bounces, not the segment: the pill clips its segments, so a
  *  scaled segment would tear at the dividers. */
-function ActionSegment({ label, icon, muted, feedback, hug, onPress, onHold }: {
+function ActionSegment({ label, icon, muted, feedback, hug, onPress, onHold, onMutedPress }: {
   label: string;
   /** A MaterialCommunityIcons name: the segment wears the GLYPH and keeps
    *  `label` as its accessibility name alone. DrawBot's transport pill is
@@ -93,6 +93,14 @@ function ActionSegment({ label, icon, muted, feedback, hug, onPress, onHold }: {
    *  but cannot be used right now (DrawBot's transport, bug 0504993e —
    *  the row keeps one layout in every state). */
   muted: boolean;
+  /** A tap of the segment while it is MUTED, handed to the host so it
+   *  can say why the segment cannot be used yet (DrawBot's transport:
+   *  "Stop the run first", report a5ecc6e4 — a control that cannot be
+   *  used yet is greyed and still tappable, and the tap explains the
+   *  lock). The action still does not run, and the press is not answered
+   *  with the light haptic or the bounce: the host's own word is the
+   *  answer. Without it a muted tap is refused outright, as before. */
+  onMutedPress?: () => void;
   feedback: boolean;
   /** Size the segment to its word plus a margin instead of the shared
    *  fixed width — the lone Edit pill, which has no siblings to line up
@@ -129,8 +137,8 @@ function ActionSegment({ label, icon, muted, feedback, hug, onPress, onHold }: {
       accessibilityState={{ disabled: muted }}
       accessibilityActions={hold ? [{ name: 'longpress' }] : undefined}
       onAccessibilityAction={hold ? (e) => { if (e.nativeEvent.actionName === 'longpress') hold(); } : undefined}
-      disabled={muted && !hold}
-      onPress={muted ? undefined : press}
+      disabled={muted && !hold && !onMutedPress}
+      onPress={muted ? onMutedPress : press}
       onLongPress={hold}
       style={({ pressed }) => [
         styles.segment,
@@ -179,7 +187,7 @@ export interface FloatingCapsuleAction<A extends string> {
  *  both this component; only the words and the handler differ. */
 export function FloatingActionsCapsule<A extends string>({
   safeBottom, panelPx, actions, onAction, visible = true, pressFeedback = false, align = 'center',
-  hugLabels = false, bounceKey, onHold,
+  hugLabels = false, bounceKey, onHold, onMutedPress,
 }: {
   safeBottom: number;
   /** Bottom-edge px the object-properties panel claims right now (its own
@@ -193,6 +201,9 @@ export function FloatingActionsCapsule<A extends string>({
   onAction: (action: A) => void;
   /** A hold of a `holdable` segment (DrawBot's Reset). */
   onHold?: (action: A) => void;
+  /** A tap of a MUTED segment (ActionSegment.onMutedPress): the host
+   *  says why it cannot be used yet. Left out, a muted tap is refused. */
+  onMutedPress?: (action: A) => void;
    /** False fades the capsule out (and back in), untouchable meanwhile —
    *  the selection Edit capsule's rule while the Edit sheet stands: it
    *  DISAPPEARS rather than riding the sheet's height, so the lift freezes
@@ -282,6 +293,7 @@ export function FloatingActionsCapsule<A extends string>({
               hug={hugLabels}
               onPress={() => onAction(action)}
               onHold={holdable && onHold ? () => onHold(action) : undefined}
+              onMutedPress={onMutedPress ? () => onMutedPress(action) : undefined}
             />
           </React.Fragment>
         ))}
