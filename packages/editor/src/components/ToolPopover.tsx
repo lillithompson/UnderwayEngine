@@ -26,13 +26,17 @@ import { PANEL_BG, PANEL_BORDER, PANEL_INK } from '@/editor-ui/theme';
 // drawing in view and puts the choice on the hand's own side of the
 // screen.
 //
-// Two ways out, and neither is a button. Tapping anywhere off the sheet
-// dismisses it — a menu goes away when you look elsewhere — and so does
-// SWIPING IT DOWN, which is the gesture the grabber at its top has been
-// promising all along. There is no Done: nothing here is being confirmed.
-// (Where a sheet's dismissal does land something — the colour picker
-// commits the colour it was showing — that is the sheet's own business;
-// this chrome only says the reader is finished with it.)
+// Three ways out. Tapping anywhere off the sheet dismisses it — a menu
+// goes away when you look elsewhere — and so does SWIPING IT DOWN, which
+// is the gesture the grabber at its top has been promising all along. But
+// neither is told to anyone, and a person who has just picked a colour
+// aims the next touch at the page to use it, only to spend that touch
+// closing the sheet. So the header's right end carries the word Done, in
+// the header's own ink (DrawBots report a6c2c414; a gesture nobody is told
+// about cannot be the only way out). It is the same dismissal as the other
+// two, not a confirm: where a sheet's dismissal does land something — the
+// colour picker commits the colour it was showing — that is the sheet's
+// own business; this chrome only says the reader is finished with it.
 //
 // The swipe follows the finger and springs back if it was not far or fast
 // enough, so a half-swipe reads as "not yet" rather than as nothing
@@ -69,6 +73,9 @@ const SWIPE_CLAIM = 12;
  *  both a long drag and a quick flick work. */
 const SWIPE_DISMISS = 64;
 const SWIPE_VELOCITY = 0.5;
+/** The header's way out, a word at its right end (DrawBots report
+ *  a6c2c414). Exported so a host's tests can pin the word. */
+export const TOOL_POPOVER_DONE = 'Done';
 
 export function ToolPopover({
   visible,
@@ -185,6 +192,19 @@ export function ToolPopover({
               sheet clips it to the rounded corners (overflow: hidden). */}
           <View style={styles.header}>
             {headerBackground}
+            {/* Done: the same dismissal the backdrop and the swipe give,
+                in the header's ink (luma-picked over the colour picker's
+                swatch), at the right end of the grabber's row so a sheet
+                with no title is no taller for it. */}
+            <Pressable
+              style={styles.done}
+              onPress={onDismiss}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={TOOL_POPOVER_DONE}
+            >
+              <Text style={[styles.doneLabel, { color: headerForeground }]}>{TOOL_POPOVER_DONE}</Text>
+            </Pressable>
             <View
               style={[
                 styles.grabber,
@@ -239,6 +259,16 @@ const styles = StyleSheet.create({
   header: {
     paddingTop: 8,
     paddingHorizontal: 12,
+  },
+  done: {
+    position: 'absolute',
+    top: 4,
+    right: 16,
+    zIndex: 1,
+  },
+  doneLabel: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   grabber: {
     alignSelf: 'center',

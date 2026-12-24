@@ -47,10 +47,10 @@ import { RECENT_COLORS_MAX } from '../activeColor';
 //
 // The sheet's header IS the swatch (ToolPopover's headerBackground /
 // headerForeground hooks): checkerboard under the colour at its own alpha,
-// the hex as the title, its ink flipped black/white by luma. There is no
-// close X — the backdrop is the way out, as in every other tool sheet, and
-// dismissing COMMITS the colour (see `settle`), so nothing is lost by
-// tapping off it.
+// the hex as the title, its ink flipped black/white by luma — and so is the
+// header's Done at its right end (ToolPopover). Done, the backdrop and a
+// swipe down are the ways out, as in every other tool sheet, and each
+// COMMITS the colour (see `settle`), so nothing is lost by any of them.
 //
 // Opacity is part of the color, not a second setting: it rides the same
 // confirm the color does, and the host stores it on whatever alpha channel the
