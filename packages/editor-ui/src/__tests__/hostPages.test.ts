@@ -119,10 +119,14 @@ describe('the host’s own buttons on the common row (hostCommonActions)', () =>
     expect(row.split('word={model.hostCommonWords}').length - 1).toBe(2);
     expect(row).toMatch(/key="properties"[^\n]*word=\{model\.hostCommonWords\}/);
     expect(row).not.toMatch(/key="(rotate|flipH|flipV|copy|delete)"[^\n]*word=/);
-    // One line under the icon, in the icon's own colour (lit with it), cut
-    // short rather than wrapped, within the row's 48.
-    expect(PANEL).toContain('<Text style={[styles.gridWord, { color: iconColor ?? ICON_COLOR }]} numberOfLines={1}>{label}</Text>');
+    // Under the icon, in the icon's own colour (lit with it), two lines at
+    // most, within the row's 48 (28 + 2 × 10).
+    expect(PANEL).toContain('<Text style={[styles.gridWord, { color: iconColor ?? ICON_COLOR }]} numberOfLines={2}>{label}</Text>');
     expect(PANEL).toContain("gridButton: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },");
-    expect(PANEL).toContain('gridWord: { fontSize: 10, lineHeight: 12, marginTop: 1, paddingHorizontal: 2 },');
+    expect(PANEL).toContain("gridWord: { fontSize: 9, lineHeight: 10, textAlign: 'center', paddingHorizontal: 2 },");
+    // Under a mouse a worded cell is wider than the bare square, so no word
+    // is cut short.
+    expect(PANEL).toContain('word && styles.gridButtonFineWord,');
+    expect(PANEL).toContain('gridButtonFineWord: { maxWidth: FINE_POINTER_WORD_BUTTON_PX },');
   });
 });

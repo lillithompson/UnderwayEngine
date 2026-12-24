@@ -79,6 +79,11 @@ export const PANEL_ROW_INSET_PX = 16;
 /** A common-row button's widest under a fine pointer: the row's height, so
  *  each is a square. */
 export const FINE_POINTER_BUTTON_PX = 48;
+/** …and a button that wears its word (hostCommonWords): room for the
+ *  longest a host gives, "Properties" or "Smooth point" in the row's 9 pt
+ *  type, so a mouse row breaks no word but the longest. A touch row shares its width
+ *  as before. */
+export const FINE_POINTER_WORD_BUTTON_PX = 76;
 /** The hover label's box at its widest, centred on its button: room for the
  *  longest name and its key on one line. */
 export const COMMON_TIP_BOX_PX = 200;

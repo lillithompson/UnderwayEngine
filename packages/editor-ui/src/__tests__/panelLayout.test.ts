@@ -165,7 +165,7 @@ describe('the common row under a mouse or trackpad', () => {
     // with no hover handlers and no layout reads.
     expect(PANEL).toContain('const tips = useMemo<CommonTips | null>(() => (finePointer ? {');
     const button = between('function GridButton(', '\n}\n');
-    expect(button).toContain('style={tips ? [styles.gridButton, styles.gridButtonFine, hovered && styles.gridButtonHovered] : styles.gridButton}');
+    expect(button).toContain('style={tips ? [styles.gridButton, styles.gridButtonFine, word && styles.gridButtonFineWord, hovered && styles.gridButtonHovered] : styles.gridButton}');
     expect(button).toContain('onHoverIn={tips ? () => setHovered(true) : undefined}');
     expect(button).toContain('onHoverOut={tips ? () => setHovered(false) : undefined}');
     expect(button).toContain('onLayout={tips ? (e) => {');

@@ -19,6 +19,7 @@ import type { SVGEditAction, SvgPatternSection } from '../logic/svgEdit';
 import { DEFAULT_TINT_MODEL, addStop } from '../logic/tint';
 import {
   FINE_POINTER_BUTTON_PX,
+  FINE_POINTER_WORD_BUTTON_PX,
   PANEL_ROW_INSET_PX,
   commonTipBox,
   landingSubmenu,
@@ -296,11 +297,11 @@ function GridButton({ label, icon, iconColor, pressed, onPress, compact, shortcu
         const { x, width } = e.nativeEvent.layout;
         setBox((b) => (b && b.x === x && b.width === width ? b : { x, width }));
       } : undefined}
-      style={tips ? [styles.gridButton, styles.gridButtonFine, hovered && styles.gridButtonHovered] : styles.gridButton}
+      style={tips ? [styles.gridButton, styles.gridButtonFine, word && styles.gridButtonFineWord, hovered && styles.gridButtonHovered] : styles.gridButton}
     >
       <MaterialCommunityIcons name={icon as MCIName} size={glyphSize} color={iconColor ?? ICON_COLOR} />
       {word ? (
-        <Text style={[styles.gridWord, { color: iconColor ?? ICON_COLOR }]} numberOfLines={1}>{label}</Text>
+        <Text style={[styles.gridWord, { color: iconColor ?? ICON_COLOR }]} numberOfLines={2}>{label}</Text>
       ) : null}
     </Pressable>
   );
@@ -2558,13 +2559,15 @@ const styles = StyleSheet.create({
   },
   gridButton: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },
   // A button's word under its icon (hostCommonWords): small enough that
-  // the icon and the word stand in the row's 48 together, and cut short
-  // rather than wrapped where a narrow row leaves a word too little room.
-  gridWord: { fontSize: 10, lineHeight: 12, marginTop: 1, paddingHorizontal: 2 },
+  // the icon and two lines of it stand in the row's 48 together (28 + 2 ×
+  // 10), so a phone's row of six — a tile's with a point selected, at 375
+  // wide — breaks "Straighten edge" in two rather than cutting it short.
+  gridWord: { fontSize: 9, lineHeight: 10, textAlign: 'center', paddingHorizontal: 2 },
   // Under a fine pointer: a square at most, so the row gathers in the
   // middle (gridRow's justifyContent) — and still shares a narrow window's
   // width as the row does on a phone — lit while the pointer is on it.
   gridButtonFine: { maxWidth: FINE_POINTER_BUTTON_PX, borderRadius: 8 },
+  gridButtonFineWord: { maxWidth: FINE_POINTER_WORD_BUTTON_PX },
   gridButtonHovered: { backgroundColor: PANEL_TRACK },
   // The hover label's box (commonTipBox places it): over the panel's clip
   // (200) and the floating capsules (100), under the sheet (210).
