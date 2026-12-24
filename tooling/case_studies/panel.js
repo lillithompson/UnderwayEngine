@@ -177,9 +177,16 @@ function wordsFor(shown, reads) {
   return { read: shown.filter((w) => !long(w)), skipped: shown.filter(long) };
 }
 
-/** The middle of a word on the screen, where a finger aimed at it lands. */
-function middle(w) {
-  return [Math.round(w.x + (w.w ?? 0) / 2), Math.round(w.y + (w.h ?? 0) / 2)];
+/** The middle of a word on the screen, where a finger aimed at it lands:
+ *  of as much of it as is on `screen`, since a word half off the edge (a
+ *  card in a row that scrolls) is shown and can be pressed where it shows. */
+function middle(w, screen) {
+  const mid = (from, size, max) => {
+    const a = screen ? Math.max(from, 0) : from;
+    const b = screen ? Math.min(from + size, max) : from + size;
+    return Math.round((a + b) / 2);
+  };
+  return [mid(w.x, w.w ?? 0, screen?.width), mid(w.y, w.h ?? 0, screen?.height)];
 }
 
 /** The word of `read` that says `text`: exactly, else whatever the capitals. */
@@ -237,7 +244,7 @@ function screenText({ n, used, actions, screen, view, read, skipped }) {
     `The screen now, ${screen.width} by ${screen.height}. Read this picture to see it:`,
     `  ${view}`,
     read.length ? 'The words on it, each after the x,y of its middle from the top left corner:' : 'There are no words on it.',
-    ...read.map((w) => `  ${middle(w).join(',')}  ${w.text}`),
+    ...read.map((w) => `  ${middle(w, screen).join(',')}  ${w.text}`),
   ];
   if (skipped.length) lines.push(`${skipped.length === 1 ? 'One longer passage is' : `${skipped.length} longer passages are`} there that you passed over. "read" stops to read, and costs an action.`);
   return lines.join('\n');
@@ -286,14 +293,21 @@ function createSession(h, { dir, device = DEFAULTS.device, actions = DEFAULTS.ac
     const words = JSON.parse(fs.readFileSync(frame.replace(/\.png$/, '.words.json'), 'utf8'));
     const seen = wordsFor(words.shown, as);
     const view = path.join(dir, 'views', `${pad(n)}.png`);
-    let shot;
-    if (seen.skipped.length) await h.page.evaluate(veil, seen.skipped.map(({ x, y, w, h: tall }) => ({ x, y, w, h: tall })));
-    try {
-      shot = await h.page.screenshot({ path: view, scale: 'css' });
-    } finally {
-      if (seen.skipped.length) await h.page.evaluate(unveil);
+    // Whether the picture changed is asked of the screen as it is, so a
+    // skimmer's blur going on or coming off is no change. Their view is a
+    // second picture, taken under the veil.
+    const clear = await h.page.screenshot({ scale: 'css' });
+    const hash = hashOf(clear);
+    if (seen.skipped.length) {
+      await h.page.evaluate(veil, seen.skipped.map(({ x, y, w, h: tall }) => ({ x, y, w, h: tall })));
+      try {
+        await h.page.screenshot({ path: view, scale: 'css' });
+      } finally {
+        await h.page.evaluate(unveil);
+      }
+    } else {
+      fs.writeFileSync(view, clear);
     }
-    const hash = hashOf(shot);
     const { say = null, expect = null, ...rest } = notes;
     state.steps.push({
       n, verb, ...did, say, expect, notes: rest,
@@ -330,7 +344,7 @@ function createSession(h, { dir, device = DEFAULTS.device, actions = DEFAULTS.ac
         if (!last) throw new Error('look at the screen first');
         const word = wordSaying(last.read, target);
         if (!word) throw new Error(`the screen does not show "${target}" to you. Tap words it shows, or a place as x,y`);
-        at = middle(word);
+        at = middle(word, screen);
       }
       const hit = await h.page.evaluate(whatIsAt, { x: at[0], y: at[1] });
       await tapAt(at);
@@ -452,17 +466,28 @@ function listen(session, { port = 0, onOver = () => {}, idleMs = IDLE_MS } = {})
         }
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer), () => { if (answer.over) done(); });
-      });
+        // An answer that could not be sent (whoever asked has gone) must
+        // not leave every later command unanswered.
+      }).catch(() => {});
     });
   });
   wake();
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
+/** Where the session whose record is `file` answers, or null: no record,
+ *  a session that is over, or a record read while it was being written. */
+function serverOf(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')).server ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** A command sent to the session in `dir`, and its answer. */
 async function send(dir, cmd) {
-  const file = path.join(dir, 'session.json');
-  const server = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).server : null;
+  const server = serverOf(path.join(dir, 'session.json'));
   if (!server) throw new Error(`no session is running in ${dir}`);
   let res;
   try {
@@ -510,7 +535,7 @@ async function start(dir, notes, { timeoutMs = 90000 } = {}) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     if (exited !== null) throw new Error(`the session did not start:\n${fs.readFileSync(log, 'utf8').slice(-1500)}`);
-    if (fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).server) return options;
+    if (serverOf(file)) return options;
     await new Promise((r) => { setTimeout(r, 250); });
   }
   throw new Error(`the session did not start in ${timeoutMs / 1000} s; see ${log}`);
@@ -540,4 +565,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ACTS, DEFAULTS, KEYS, READS, RESULTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send, sessionOptions, settle, stroke, swipeEnds, unveil, veil, whatIsAt, wordSaying, wordsFor };
+module.exports = { ACTS, DEFAULTS, KEYS, READS, RESULTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send, serverOf, sessionOptions, settle, stroke, swipeEnds, unveil, veil, whatIsAt, wordSaying, wordsFor };

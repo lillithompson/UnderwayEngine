@@ -10,7 +10,7 @@ import { join } from 'node:path';
 /* eslint-disable @typescript-eslint/no-var-requires */
 const {
   ACTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send,
-  sessionOptions, settle, stroke, swipeEnds, whatIsAt, wordSaying, wordsFor,
+  serverOf, sessionOptions, settle, stroke, swipeEnds, whatIsAt, wordSaying, wordsFor,
 } = require('../case_studies/panel.js');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
@@ -85,6 +85,10 @@ describe('where a finger goes', () => {
   it('aims at a word\'s middle, found whatever its capitals', () => {
     const read = [word('1 OF 5', 300, 10, 60, 20), word('Next', 200, 700)];
     expect(middle(read[1])).toEqual([250, 710]);
+    // A word half off the screen is aimed at where it shows.
+    expect(middle(word('Next card', 340, 830, 120, 40), PHONE)).toEqual([365, 837]);
+    expect(middle(word('Last card', -60, 100, 100, 20), PHONE)).toEqual([20, 110]);
+    expect(middle(read[1], PHONE)).toEqual([250, 710]);
     expect(wordSaying(read, 'Next')).toBe(read[1]);
     expect(wordSaying(read, ' 1 of 5 ')).toBe(read[0]);
     expect(wordSaying(read, 'Back')).toBeNull();
@@ -172,6 +176,8 @@ describe('a screen waited for until it is still', () => {
 function standIn(dir: string, screens: Word[][], snapMs = 0) {
   const calls: string[] = [];
   let n = 0;
+  /** What `veil` has blurred and `unveil` not yet cleared: it is in the picture. */
+  let veiled: unknown = null;
   const now = () => screens[Math.min(Math.max(n, 1), screens.length) - 1];
   const h = {
     calls,
@@ -180,11 +186,13 @@ function standIn(dir: string, screens: Word[][], snapMs = 0) {
       waitForTimeout: async (ms: number) => { if (ms !== SETTLE_GAP_MS) calls.push(`wait ${ms}`); },
       evaluate: async (fn: { name: string }, arg?: unknown) => {
         calls.push(arg === undefined ? fn.name : `${fn.name} ${JSON.stringify(arg)}`);
+        if (fn.name === 'veil') veiled = arg;
+        if (fn.name === 'unveil') veiled = null;
         return fn.name === 'whatIsAt' ? { tag: 'button', role: 'button', label: 'Go on', text: 'Next' } : undefined;
       },
       // With no file to write it is `settle` asking whether the screen is still.
       screenshot: async ({ path, scale }: { path?: string; scale: string }) => {
-        const shot = Buffer.from(JSON.stringify(now()));
+        const shot = Buffer.from(JSON.stringify({ screen: now(), veiled }));
         if (!path) return shot;
         calls.push(`view ${scale}`);
         writeFileSync(path, shot);
@@ -278,8 +286,12 @@ describe('a panel session', () => {
     const read = await session.command({ verb: 'read', notes: THINKING });
     expect(read.text).toContain(`195,520  ${LONG}`);
     expect(read.text).toContain('1 of 40 actions used');
-    expect(h.calls.slice(-1)).toEqual(['view css']);
+    expect(h.calls.slice(-1)).toEqual(['unveil']);
     expect(saved().steps.map((s) => s.skipped)).toEqual([1, 0]);
+    // The pictures they were shown differ, the blur being gone from the
+    // second, and the screen did not change.
+    expect(readFileSync(join(dir, 'views', '01.png'), 'utf8')).toContain('"veiled":[');
+    expect(readFileSync(join(dir, 'views', '02.png'), 'utf8')).toContain('"veiled":null');
     expect(saved().steps[1].changed).toBe(false);
   });
 
@@ -363,6 +375,35 @@ describe('a panel session', () => {
       } finally {
         server.close();
       }
+    });
+
+    it('goes on answering after an answer that could not be sent', async () => {
+      const { session } = open([first]);
+      const server = await listen(session);
+      session.state.server = { port: server.address().port, pid: 0 };
+      session.save();
+      const end = server.listeners('request')[0] as (req: unknown, res: unknown) => void;
+      try {
+        // Whoever asked has gone: writing the answer throws.
+        const handlers: Record<string, (c?: string) => void> = {};
+        end({ on: (name: string, fn: (c?: string) => void) => { handlers[name] = fn; } }, { writeHead: () => { throw new Error('gone'); }, end: () => {} });
+        handlers.data('{"verb":"look"}');
+        handlers.end();
+        expect((await send(dir, { verb: 'look' }) as Answer).text).toContain('Step 2.');
+      } finally {
+        server.close();
+      }
+    });
+
+    it('takes a record read while it is being written for no session yet', () => {
+      const file = join(dir, 'session.json');
+      expect(serverOf(file)).toBeNull();
+      writeFileSync(file, '{"goal": "Make one", "ser');
+      expect(serverOf(file)).toBeNull();
+      writeFileSync(file, '{"result": "done"}');
+      expect(serverOf(file)).toBeNull();
+      writeFileSync(file, '{"server": {"port": 4, "pid": 5}}');
+      expect(serverOf(file)).toEqual({ port: 4, pid: 5 });
     });
 
     it('closes a session nobody has spoken to', async () => {
