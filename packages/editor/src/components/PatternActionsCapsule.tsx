@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { triggerHaptic } from '@/native-shell/bridge/webBridge';
 import { CAPSULE_BG, CAPSULE_EDGE_MARGIN, STATE_ACTIVE } from '@/editor-ui/theme';
@@ -169,6 +169,41 @@ function ActionSegment({ label, icon, muted, feedback, hug, onPress, onHold, onM
   );
 }
 
+/** The capsule's `note`: the word, then the divider before the first
+ *  segment. `unseen` is its counterweight at the pill's other end, the
+ *  same word in the same type so it is exactly as wide without measuring
+ *  anything, never drawn, never touched and never read out: with it the
+ *  centred row is as wide on both sides of the segments, and they stay
+ *  where they stood before the word came. */
+function FloatingNote({ word, unseen = false }: { word: string; unseen?: boolean }) {
+  if (unseen) {
+    return (
+      <View
+        pointerEvents="none"
+        style={[styles.noteRow, styles.noteUnseen]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        <View style={styles.divider} />
+        <View style={styles.noteFace}>
+          <Text style={[styles.label, styles.noteWord]}>{word}</Text>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.noteRow}>
+      <View style={styles.noteFace}>
+        <Text accessibilityRole="text" accessibilityLiveRegion="polite" style={[styles.label, styles.noteWord]}>
+          {word}
+        </Text>
+      </View>
+      <View style={styles.divider} />
+    </View>
+  );
+}
+
 /** One segment of a floating capsule: its action, its word, optionally a
  *  glyph to wear instead, and whether it is muted (greyed, press refused). */
 export interface FloatingCapsuleAction<A extends string> {
@@ -187,7 +222,7 @@ export interface FloatingCapsuleAction<A extends string> {
  *  both this component; only the words and the handler differ. */
 export function FloatingActionsCapsule<A extends string>({
   safeBottom, panelPx, actions, onAction, visible = true, pressFeedback = false, align = 'center',
-  hugLabels = false, bounceKey, onHold, onMutedPress,
+  hugLabels = false, bounceKey, onHold, onMutedPress, note = null,
 }: {
   safeBottom: number;
   /** Bottom-edge px the object-properties panel claims right now (its own
@@ -229,6 +264,18 @@ export function FloatingActionsCapsule<A extends string>({
    *  the bounce belongs down here rather than on the toolbar the finger
    *  never went near. Left off, the capsule arrives still. */
   bounceKey?: number;
+  /** A word of the host's at the pill's START, before its first segment
+   *  — a state the row stands in, said beside the control that changes
+   *  it (DrawBot's transport: "At rest" beside Stop while a run goes on
+   *  with nothing moving, report 7e80d1ad). Not a segment: nothing to
+   *  press, out of the press order, read as text and announced politely
+   *  as it comes; drawn in the pill's label type at the regular weight,
+   *  with a divider before the first segment. The segments keep their widths,
+   *  their order AND their seats: centred, an unseen copy of the word
+   *  stands at the pill's other end, so the row's middle stays where it
+   *  was and a press reaching for a segment finds it where it was
+   *  (FloatingNote). Null or absent: none, and the pill is as it was. */
+  note?: string | null;
 }) {
   const anchor = floatingSlotAnchor(panelPx, safeBottom);
   const lift = useRef(new Animated.Value(-anchor)).current;
@@ -281,23 +328,27 @@ export function FloatingActionsCapsule<A extends string>({
         { opacity: fade, transform: [{ translateY: lift }] },
       ]}
     >
-      <Animated.View style={[styles.pill, { transform: [{ scale: pop }] }]}>
-        {actions.map(({ action, label, icon, muted, holdable }, i) => (
-          <React.Fragment key={action}>
-            {i > 0 ? <View style={styles.divider} /> : null}
-            <ActionSegment
-              label={label}
-              icon={icon}
-              muted={!!muted}
-              feedback={pressFeedback}
-              hug={hugLabels}
-              onPress={() => onAction(action)}
-              onHold={holdable && onHold ? () => onHold(action) : undefined}
-              onMutedPress={onMutedPress ? () => onMutedPress(action) : undefined}
-            />
-          </React.Fragment>
-        ))}
-      </Animated.View>
+      <View pointerEvents="box-none" style={styles.row}>
+        <Animated.View style={[styles.pill, { transform: [{ scale: pop }] }]}>
+          {note ? <FloatingNote word={note} /> : null}
+          {actions.map(({ action, label, icon, muted, holdable }, i) => (
+            <React.Fragment key={action}>
+              {i > 0 ? <View style={styles.divider} /> : null}
+              <ActionSegment
+                label={label}
+                icon={icon}
+                muted={!!muted}
+                feedback={pressFeedback}
+                hug={hugLabels}
+                onPress={() => onAction(action)}
+                onHold={holdable && onHold ? () => onHold(action) : undefined}
+                onMutedPress={onMutedPress ? () => onMutedPress(action) : undefined}
+              />
+            </React.Fragment>
+          ))}
+        </Animated.View>
+        {note && align !== 'right' ? <FloatingNote word={note} unseen /> : null}
+      </View>
     </Animated.View>
   );
 }
@@ -344,6 +395,8 @@ const styles = StyleSheet.create({
     // the rig slider row that shares this slot.
     zIndex: 205,
   },
+  // The pill and, while a note stands, its unseen counterweight.
+  row: { flexDirection: 'row', alignItems: 'center' },
   // The radial target's own seat: flush to the right edge at its margin.
   wrapRight: { alignItems: 'flex-end', paddingRight: CAPSULE_EDGE_MARGIN },
   pill: {
@@ -375,4 +428,13 @@ const styles = StyleSheet.create({
   },
   labelMuted: { color: FLOATING_CAPSULE_INK_MUTED },
   labelPressed: { color: CAPSULE_BG },
+  // A note (FloatingNote): the pill's height, a hugging segment's margin
+  // round the word. In the chrome's ink, which reads at the label's size
+  // where the muted ink would not, and at the regular weight where the
+  // segments' words are semibold: a state said, not a choice.
+  noteRow: { flexDirection: 'row', height: FLOATING_CAPSULE_HEIGHT },
+  noteFace: { justifyContent: 'center', paddingHorizontal: HUG_PAD },
+  noteWord: { fontWeight: '400' },
+  // The counterweight: there, the width it takes, and nothing drawn.
+  noteUnseen: { opacity: 0 },
 });

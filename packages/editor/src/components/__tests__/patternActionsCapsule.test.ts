@@ -191,3 +191,42 @@ describe('a holdable segment takes a hold (DrawBot\u2019s Reset)', () => {
     expect(CAPSULE).toContain("if (e.nativeEvent.actionName === 'longpress') hold();");
   });
 });
+
+describe('a note: a host’s state word at the pill’s start (DrawBot’s “At rest”, report 7e80d1ad)', () => {
+  test('it is a word before the first segment, with a divider, and nothing to press', () => {
+    expect(CAPSULE).toContain('note?: string | null;');
+    expect(CAPSULE).toContain('hugLabels = false, bounceKey, onHold, onMutedPress, note = null,');
+    expect(CAPSULE).toContain('{note ? <FloatingNote word={note} /> : null}');
+    // Drawn before the segments, inside the pill.
+    const pill = CAPSULE.slice(CAPSULE.indexOf('<Animated.View style={[styles.pill'));
+    expect(pill.indexOf('<FloatingNote word={note} />')).toBeLessThan(pill.indexOf('{actions.map('));
+    const note = CAPSULE.slice(CAPSULE.indexOf('function FloatingNote('), CAPSULE.indexOf('export interface FloatingCapsuleAction'));
+    expect(note).not.toContain('Pressable');
+    expect(note).not.toContain('onPress');
+    expect(note).toContain('<View style={styles.divider} />');
+  });
+
+  test('it is read as text and announced politely as it comes', () => {
+    expect(CAPSULE).toContain('<Text accessibilityRole="text" accessibilityLiveRegion="polite" style={[styles.label, styles.noteWord]}>');
+  });
+
+  test('the segments keep their seats: centred, an unseen copy of the word stands at the other end', () => {
+    // The same word in the same type, so it is exactly as wide without a
+    // measurement; never drawn, touched or read out. Right-aligned, the
+    // pill grows away from the edge it stands on and needs none.
+    expect(CAPSULE).toContain("{note && align !== 'right' ? <FloatingNote word={note} unseen /> : null}");
+    expect(CAPSULE).toContain('noteUnseen: { opacity: 0 },');
+    const note = CAPSULE.slice(CAPSULE.indexOf('function FloatingNote('), CAPSULE.indexOf('export interface FloatingCapsuleAction'));
+    expect(note).toContain('pointerEvents="none"');
+    expect(note).toContain('importantForAccessibility="no-hide-descendants"');
+    expect(note).toContain('accessibilityElementsHidden');
+    expect(note.match(/<Text[^>]*style=\{\[styles\.label, styles\.noteWord\]\}>/g)).toHaveLength(2);
+    // The row the two stand in lets every touch through to the pill.
+    expect(CAPSULE).toContain('<View pointerEvents="box-none" style={styles.row}>');
+  });
+
+  test('without one the pill is as it was', () => {
+    expect(CAPSULE).toContain('note = null,');
+    expect(CAPSULE).toContain("noteRow: { flexDirection: 'row', height: FLOATING_CAPSULE_HEIGHT },");
+  });
+});
