@@ -214,7 +214,7 @@ import {
   blurPaintObjectBrush, brushDimsToSelection, colorScopeWritesPaintIsland, createTextPaintState,
   erasePaintObjectBrush, paintFilterIds,
   paintHiddenIds, paintLockedIds, paintStampPoints, resolvePaintSessionTarget, smudgePaintObjectBrush,
-  stampPaintBrush, stampPaintObjectBrush,
+  stampPaintBrush, stampPaintObjectBrush, tapStrength,
   advanceRandomColorWalk, createRandomColorWalk,
 } from '../paintBrush';
 import type { RandomColorWalk } from '../paintBrush';
@@ -6969,6 +6969,8 @@ export function CanvasSurface({
           // the brush is confined to it and a veil is drawn over the rest
           // of the page, and putting that away meant disarming the tool.
           if (hitTestAt({ x: g.downX, y: g.downY }) === null) propsRef.current.onSelect(null);
+          // One dab is all this stroke will ever lay, so Paint's lands whole.
+          g.draft.opacity = tapStrength(g.kind, g.draft.opacity);
           g.stamped = true;
           stampPaintAt(g, { x: g.downX, y: g.downY });
         }

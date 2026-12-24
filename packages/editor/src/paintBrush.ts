@@ -170,6 +170,18 @@ export function blendStrength(mode: BlendMode, opacity: number): number {
   return hand * NON_NORMAL_BLEND_FACTOR * (strong ? STRONG_BLEND_FACTOR : 1);
 }
 
+/** The strength value a TAP's one dab is laid at (a press that lifts without
+ *  having moved). Paint's lands whole, wherever the Strength slider stands:
+ *  a tap has no second dab for a colour to build up in, so at the opening
+ *  strength it left a fifth of the colour, which reads as a tool that does
+ *  nothing. Its edge is still the brush's soft one, and a drag still builds
+ *  at the slider's value. The other brushes' taps keep the value in hand:
+ *  Color's writes a colour an object is drawn in, and Erase and Blur lay
+ *  none. */
+export function tapStrength(kind: PaintToolKind, value: number): number {
+  return kind === 'paint' ? 1 : value;
+}
+
 // ── Brush kinds ─────────────────────────────────────────────────────
 // The color group's tools share ONE stroke pipeline (the same draft /
 // accumulators / commit), differing only in what a stamp does to what it

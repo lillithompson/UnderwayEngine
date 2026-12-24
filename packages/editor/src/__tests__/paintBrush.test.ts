@@ -14,7 +14,7 @@ import {
   createOverlayPaintState, brushDimsToSelection, createPaintStrokeDraft, createRandomColorWalk,
   createTextPaintState, imageTintSolidColor, islandTileFrame, paintFilterIds, paintHiddenIds,
   previewCharColors,
-  resolvePaintSessionTarget, shapeFillSolidColor, stampPaintBrush,
+  resolvePaintSessionTarget, shapeFillSolidColor, stampPaintBrush, tapStrength,
 } from '../paintBrush';
 import { shearedIslandFixture } from './test-utils';
 import { drawnLeaf } from '../drawnPose';
@@ -1334,6 +1334,17 @@ describe('the brush\u2019s hand: how much one dab carries', () => {
     // …while the top of the slider still lands it in one.
     const full = stamp(state, RED, 'normal', 1, [2, 0]);
     expect(full.draft.paintedSegments.get('svg_1')!.get(0)).toEqual(RED);
+  });
+
+  it('a tap with Paint lands its one dab whole, wherever the slider stands', () => {
+    for (const value of [0.05, DEFAULT_BRUSH_STRENGTH, 1]) {
+      const tap = stamp(stateWith([svg('svg_1')]), RED, 'normal', tapStrength('paint', value), [2, 0]);
+      expect(tap.draft.paintedSegments.get('svg_1')!.get(0)).toEqual(RED);
+    }
+    // Paint alone: the other brushes' taps are laid at the value in hand.
+    for (const kind of ['color', 'erase', 'blur', 'push'] as const) {
+      expect(tapStrength(kind, DEFAULT_BRUSH_STRENGTH)).toBe(DEFAULT_BRUSH_STRENGTH);
+    }
   });
 
   it('opens half-way up, so the default hand is one you can watch', () => {
