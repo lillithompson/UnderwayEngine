@@ -13,6 +13,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { loadConfig } = require('../config.js');
 
+/** The folder in a project's root that holds its UX panel sessions. */
+const PANELS_DIR = 'ux-panels';
+
 function projectRoot() {
   return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 }
@@ -28,10 +31,12 @@ function caseStudyPaths(root = projectRoot(), env = process.env) {
     /** The folder of one filmed flow: <caseStudies>/flows/<flow>[/<sub>]. */
     flowDir: (...parts) => path.join(caseStudies, 'flows', ...parts),
     /** The folder of one UX panel run, or of a session in it:
-     *  <caseStudies>/panels/<run>[/<session>] (panel.js). */
-    panelDir: (...parts) => path.join(caseStudies, 'panels', ...parts),
+     *  <root>/ux-panels/<run>[/<session>] (panel.js). Sessions are made
+     *  to be thrown away, so they stay in the project and out of the case
+     *  studies, and the project's .gitignore lists the folder. */
+    panelDir: (...parts) => path.join(root, PANELS_DIR, ...parts),
     captureDir: path.join(env.TMPDIR || os.tmpdir(), `${cfg.name}-capture`),
   };
 }
 
-module.exports = { caseStudyPaths, projectRoot };
+module.exports = { PANELS_DIR, caseStudyPaths, projectRoot };

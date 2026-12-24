@@ -240,7 +240,8 @@ describe('case study capture', () => {
       const p = caseStudyPaths(dir, { TMPDIR: '/scratch' });
       expect(p.caseStudies).toBe(resolve(dir, '../Out/fern'));
       expect(p.flowDir('walk', 'crops')).toBe(join(resolve(dir, '../Out/fern'), 'flows', 'walk', 'crops'));
-      expect(p.panelDir('first-inkling', 'maya')).toBe(join(resolve(dir, '../Out/fern'), 'panels', 'first-inkling', 'maya'));
+      // A panel's sessions are thrown away: in the project, not the case studies.
+      expect(p.panelDir('first-inkling', 'maya')).toBe(join(dir, 'ux-panels', 'first-inkling', 'maya'));
       expect(p.captureDir).toBe(join('/scratch', 'fern-capture'));
     });
 

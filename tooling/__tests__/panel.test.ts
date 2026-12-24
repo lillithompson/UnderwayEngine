@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { join } from 'node:path';
 /* eslint-disable @typescript-eslint/no-var-requires */
 const {
   ACTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send,
-  serverOf, sessionOptions, settle, stroke, swipeEnds, whatIsAt, wordSaying, wordsFor,
+  serverOf, sessionOptions, settle, start, stroke, swipeEnds, tracked, whatIsAt, wordSaying, wordsFor,
 } = require('../case_studies/panel.js');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
@@ -89,6 +90,8 @@ describe('where a finger goes', () => {
     expect(middle(word('Next card', 340, 830, 120, 40), PHONE)).toEqual([365, 837]);
     expect(middle(word('Last card', -60, 100, 100, 20), PHONE)).toEqual([20, 110]);
     expect(middle(read[1], PHONE)).toEqual([250, 710]);
+    // A sliver at the very edge is still a place on the screen.
+    expect(middle(word('Edge', 390, 844, 40, 20), PHONE)).toEqual([389, 843]);
     expect(wordSaying(read, 'Next')).toBe(read[1]);
     expect(wordSaying(read, ' 1 of 5 ')).toBe(read[0]);
     expect(wordSaying(read, 'Back')).toBeNull();
@@ -137,6 +140,25 @@ describe('what a person is shown', () => {
       'One longer passage is there that you passed over. "read" stops to read, and costs an action.',
     ]);
     expect(screenText({ n: 1, used: 0, actions: 5, screen: PHONE, view: 'v.png', read: [], skipped: [] })).toContain('There are no words on it.');
+  });
+});
+
+describe('where a session is kept', () => {
+  let repo: string;
+  beforeEach(() => {
+    repo = mkdtempSync(join(tmpdir(), 'panel-repo-'));
+    execFileSync('git', ['init', '-q', repo]);
+  });
+  afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+  it('is a folder git ignores, or one in no repository', async () => {
+    const dir = join(repo, 'ux-panels', 'run', 'maya');
+    expect(tracked(dir)).toBe(true);
+    await expect(start(dir, {})).rejects.toThrow('would take a session\'s files. Keep sessions in the project\'s ux-panels/');
+    expect(existsSync(dir)).toBe(false);
+    writeFileSync(join(repo, '.gitignore'), 'ux-panels/\n');
+    expect(tracked(dir)).toBe(false);
+    expect(tracked(join(repo, 'elsewhere', 'maya'))).toBe(true);
   });
 });
 
