@@ -194,10 +194,14 @@ function middle(w, screen) {
   return [mid(w.x, w.w ?? 0, screen?.width), mid(w.y, w.h ?? 0, screen?.height)];
 }
 
-/** The word of `read` that says `text`: exactly, else whatever the capitals. */
+/** The word of `read` that says `text`: exactly, else whatever the
+ *  capitals, else the one word that holds it ("+ Choose a motion", asked
+ *  for as "Choose a motion"); two that hold it are neither. */
 function wordSaying(read, text) {
   const t = String(text).trim();
-  return read.find((w) => w.text === t) ?? read.find((w) => w.text.toLowerCase() === t.toLowerCase()) ?? null;
+  const low = t.toLowerCase();
+  const holding = t ? read.filter((w) => w.text.toLowerCase().includes(low)) : [];
+  return read.find((w) => w.text === t) ?? read.find((w) => w.text.toLowerCase() === low) ?? (holding.length === 1 ? holding[0] : null);
 }
 
 /**
@@ -572,4 +576,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ACTS, DEFAULTS, KEYS, READS, RESULTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, parseCommand, parsePoint, screenText, send, serverOf, sessionOptions, settle, start, stroke, swipeEnds, unveil, veil, whatIsAt, wordSaying, wordsFor };
+module.exports = { ACTS, DEFAULTS, KEYS, READS, RESULTS, SETTLE_GAP_MS, SETTLE_MAX_MS, SKIM_WORDS, STROKE_STEP, createSession, listen, middle, openOptions, pad, parseCommand, parsePoint, screenText, send, serverOf, sessionOptions, settle, start, stroke, swipeEnds, unveil, veil, whatIsAt, wordSaying, wordsFor };

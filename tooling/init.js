@@ -22,6 +22,8 @@
  *                                  tooling/skills/create-review-board.md
  *   .claude/skills/generate-ux-suggestions/SKILL.md   a stub that follows
  *                                  tooling/skills/generate-ux-suggestions.md
+ *   .claude/skills/run-ux-panel/SKILL.md   a stub that follows
+ *                                  tooling/skills/run-ux-panel.md
  *   .github/workflows/submodule-pointer-check.yml
  *   package.json                   the scripts review, review:pending,
  *                                  review:check, ship, check:doc-paths,
@@ -112,6 +114,23 @@ project's own \`.claude/skills/\`). The project's values are in
 \`scripts/case_studies/README.md\`.
 `;
 
+const UX_PANEL_STUB = `---
+name: run-ux-panel
+description: Take a panel of simulated people from the project's roster through the app's web build, a session apiece, toward a goal or on an open-ended first look; have fresh agents read what happened to each, build the findings into a slide deck with the people on it, and go on to /generate-ux-suggestions on that deck. Only when the user asks, e.g. "/run-ux-panel quick: make a robot of your own and watch it draw".
+argument-hint: [quick|standard|deep|<people>] <the goal in a person's words, or "open"> [the most findings] [no suggestions|drafts only]
+disable-model-invocation: true
+---
+
+# Run a UX panel
+
+The goal, the size and anything else said of the run: **$ARGUMENTS**
+
+Follow \`${TOOLING}/skills/run-ux-panel.md\` — the shared skill text, which
+this stub exists to point at (a skill has to live in the project's own
+\`.claude/skills/\`). The project's values are in
+\`scripts/case_studies/README.md\`.
+`;
+
 function root() {
   return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 }
@@ -161,6 +180,7 @@ function init(argv, dir = root()) {
   put(dir, '.claude/skills/build-ux-flow/SKILL.md', UX_FLOW_STUB);
   put(dir, '.claude/skills/create-review-board/SKILL.md', REVIEW_BOARD_STUB);
   put(dir, '.claude/skills/generate-ux-suggestions/SKILL.md', UX_SUGGESTIONS_STUB);
+  put(dir, '.claude/skills/run-ux-panel/SKILL.md', UX_PANEL_STUB);
   put(dir, '.github/workflows/submodule-pointer-check.yml',
     fs.readFileSync(path.join(__dirname, 'workflows', 'submodule-pointer-check.yml'), 'utf8'));
   const pkgFile = path.join(dir, 'package.json');
@@ -176,4 +196,4 @@ function init(argv, dir = root()) {
 
 if (require.main === module) process.exitCode = init(process.argv.slice(2));
 
-module.exports = { init, packageJsonWith, REVIEW_BOARD_STUB, SCRIPTS, SKILL_STUB, TOOLING, UX_FLOW_STUB, UX_SUGGESTIONS_STUB };
+module.exports = { init, packageJsonWith, REVIEW_BOARD_STUB, SCRIPTS, SKILL_STUB, TOOLING, UX_FLOW_STUB, UX_PANEL_STUB, UX_SUGGESTIONS_STUB };

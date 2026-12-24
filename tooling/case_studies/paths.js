@@ -67,4 +67,7 @@ function refuseTracked(dir) {
   }
 }
 
-module.exports = { caseStudyPaths, projectRoot, refuseTracked, tracked };
+/** A JSON file of a run, a board or the project, read. */
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+module.exports = { caseStudyPaths, projectRoot, readJson, refuseTracked, tracked };

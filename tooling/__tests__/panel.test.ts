@@ -95,6 +95,13 @@ describe('where a finger goes', () => {
     expect(wordSaying(read, 'Next')).toBe(read[1]);
     expect(wordSaying(read, ' 1 of 5 ')).toBe(read[0]);
     expect(wordSaying(read, 'Back')).toBeNull();
+    // A word asked for by part of it is the one word that holds that part.
+    const more = [...read, word('+ Choose a main motion', 60, 170, 200, 30), word('Next card', 20, 400, 90, 20)];
+    expect(wordSaying(more, 'choose a main motion')).toBe(more[more.length - 2]);
+    expect(wordSaying(more, 'Next')).toBe(more[1]);
+    expect(wordSaying(more, 'card')).toBe(more[more.length - 1]);
+    expect(wordSaying(more, 'e')).toBeNull();
+    expect(wordSaying(more, ' ')).toBeNull();
   });
 
   it('says what is under a finger by the nearest thing that is pressed or named', () => {

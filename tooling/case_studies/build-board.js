@@ -41,7 +41,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { toJpegs } = require('./jpegs.js');
-const { caseStudyPaths, refuseTracked } = require('./paths.js');
+const { caseStudyPaths, readJson: read, refuseTracked } = require('./paths.js');
 
 /** Space on the canvas (the Design type's rules: 80 px between frames in a
  *  row, 120 between rows, a title at least 223 px over its row). */
@@ -63,7 +63,6 @@ const UPLOAD_SCALE = 2;
 const COVER = 'Main.dc.html';
 const COVER_SIZE = { width: 880, height: 640 };
 
-const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 /** A frame's key, unique on the board: its flow and its PNG's stem. */
 const frameKey = (flow, png) => `${flow}--${png.replace(/\.png$/, '')}`;
