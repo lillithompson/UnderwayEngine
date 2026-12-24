@@ -330,7 +330,6 @@ function deckIndex({ slides, title, theme, live = {}, now = new Date() }) {
   };
 }
 
-
 /** A slide as a page of its own, to be measured: the theme's faces loaded,
  *  and each uploaded screen read from `local` (its url to a file). */
 function fitPage(html, theme, local = {}) {

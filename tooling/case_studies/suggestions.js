@@ -30,7 +30,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { caseStudyPaths, refuseTracked } = require('./paths.js');
+const { caseStudyPaths, readJson, refuseTracked } = require('./paths.js');
 
 /** A finding's kinds, the flow skill's (skills/build-ux-flow.md, §5a). */
 const KINDS = ['Bug', 'Friction', 'Polish', 'Check'];
@@ -83,7 +83,7 @@ function problems(text, { chars = DEFAULTS.chars } = {}) {
 /** The reports a run's drafts were filed as: { draft: id }. */
 function filedOf(dir) {
   const file = path.join(dir, FILED);
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  return fs.existsSync(file) ? readJson(file) : {};
 }
 
 /** A run's folder read: its drafts in order, each with what is wrong with

@@ -102,6 +102,9 @@ describe('a panel\'s roster', () => {
     const kit = person('kit', 'wildcard', 'phone', { age: 67 });
     const next: Panel = seat(open, kit);
     expect(next.fresh).toEqual([]);
+    // The panel handed in is left as it was: its seat is still open.
+    expect(open.fresh).toEqual([{ group: 'wildcard', count: 1 }]);
+    expect(open.people).toHaveLength(6);
     expect(next.people[next.people.length - 1]).toEqual({ ...kit, fresh: true });
     expect(() => seat(next, person('pat', 'wildcard'))).toThrow('no seat is open for a new wildcard: every seat is taken');
     expect(() => seat(plan(ROSTER, { run: 'r', size: 7 }), { ...kit, id: open.people[0].id })).toThrow('is on this run already');
@@ -419,6 +422,9 @@ describe('the panel skill\'s text', () => {
     expect(text).toContain('## 6. Suggestions Unless the user asked for none, run `/generate-ux-suggestions` on the deck now, without stopping to ask');
     expect(text).toContain('its agent is told nothing of this run');
     for (const out of ['`no suggestions`', '`drafts only`']) expect(text).toContain(out);
+    // What the sessions and --fit drive Chrome with is installed before the first of them.
+    expect(text.indexOf('npm i --no-save playwright-core')).toBeGreaterThan(0);
+    expect(text.indexOf('npm i --no-save playwright-core')).toBeLessThan(text.indexOf('## 1. Seat the panel'));
     // No agent of the panel's is told of the bug database: the three briefs name no way to file.
     const briefs = [...skill.matchAll(/```text\n([\s\S]*?)```/g)].map((m) => m[1]);
     expect(briefs).toHaveLength(3);

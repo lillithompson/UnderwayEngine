@@ -178,7 +178,6 @@ function findingsProblems(sessions, f, { max = DEFAULT_MAX } = {}) {
   return out;
 }
 
-
 /** A run read from its folder: its plan and each person's session, with
  *  what is not there yet named. */
 function readRun(dir) {

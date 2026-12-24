@@ -22,7 +22,7 @@ const { pathToFileURL } = require('node:url');
 const { CHROME } = require('./harness.js');
 const { toJpegs } = require('./jpegs.js');
 const { embedWidth, pngSize, validate } = require('./build-writeup.js');
-const { caseStudyPaths, refuseTracked } = require('./paths.js');
+const { caseStudyPaths, readJson, refuseTracked } = require('./paths.js');
 
 /** A page, in CSS px: 13⅓ × 7½ inches, a landscape slide's. */
 const PAGE = { width: 1280, height: 720, pad: 36 };
@@ -176,7 +176,7 @@ async function main(args) {
   refuseTracked(dir);
   const specPath = path.join(dir, 'writeup.json');
   if (!fs.existsSync(specPath)) throw new Error(`no ${specPath}`);
-  const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+  const spec = readJson(specPath);
   const pngs = fs.readdirSync(dir).filter((f) => f.endsWith('.png')).sort();
   validate(spec, pngs.length);
   const rows = compareRows(pngs, Object.keys(spec.people));

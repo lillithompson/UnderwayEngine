@@ -63,7 +63,6 @@ const UPLOAD_SCALE = 2;
 const COVER = 'Main.dc.html';
 const COVER_SIZE = { width: 880, height: 640 };
 
-
 /** A frame's key, unique on the board: its flow and its PNG's stem. */
 const frameKey = (flow, png) => `${flow}--${png.replace(/\.png$/, '')}`;
 

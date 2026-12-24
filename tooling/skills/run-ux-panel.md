@@ -79,6 +79,9 @@ missing, stop and say the project is not wired for a panel yet. It says:
   Say the goal as the user did: do not add how.
 - **The web build is fresh.** Export it with the README's **Web build**
   command. A panel that uses last week's build reports last week's app.
+- **The harness can run.** `npm i --no-save playwright-core`, once in a
+  clone: the sessions and the deck's `--fit` both drive Chrome with it
+  (`<tooling>/skills/build-ux-flow.md`, §2).
 - **The run's name.** `<run>` is `<YYYY-MM-DD>-<slug>`, the slug from the
   goal (`2026-12-24-make-a-robot`) or `open-look`. If the folder is
   there, add `-2`.

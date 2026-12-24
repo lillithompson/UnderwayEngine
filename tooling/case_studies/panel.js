@@ -60,7 +60,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { DEVICES, rotated } = require('./harness.js');
-const { projectRoot, refuseTracked } = require('./paths.js');
+const { projectRoot, readJson, refuseTracked } = require('./paths.js');
 
 /** What spends the person's patience: everything but looking. */
 const ACTS = ['tap', 'draw', 'swipe', 'hold', 'type', 'key', 'rotate', 'read'];
@@ -299,7 +299,7 @@ function createSession(h, { dir, device = DEFAULTS.device, actions = DEFAULTS.ac
     const n = state.steps.length + 1;
     const still = await settle(h.page);
     const frame = await h.snap(verb);
-    const words = JSON.parse(fs.readFileSync(frame.replace(/\.png$/, '.words.json'), 'utf8'));
+    const words = readJson(frame.replace(/\.png$/, '.words.json'));
     const seen = wordsFor(words.shown, as);
     const view = path.join(dir, 'views', `${pad(n)}.png`);
     // Whether the picture changed is asked of the screen as it is, so a
@@ -488,7 +488,7 @@ function listen(session, { port = 0, onOver = () => {}, idleMs = IDLE_MS } = {})
  *  a session that is over, or a record read while it was being written. */
 function serverOf(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')).server ?? null;
+    return readJson(file).server ?? null;
   } catch {
     return null;
   }

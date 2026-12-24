@@ -35,7 +35,7 @@ const { pathToFileURL } = require('node:url');
 const { CHROME } = require('./harness.js');
 const { toJpegs } = require('./jpegs.js');
 const { engineModule } = require('../engine-module.js');
-const { caseStudyPaths } = require('./paths.js');
+const { caseStudyPaths, readJson } = require('./paths.js');
 
 const TAGS = ['bug', 'friction', 'polish', 'check', 'works', 'fixed'];
 /** An embedded frame's width in pixels: a phone's (or any taller-than-wide
@@ -137,7 +137,7 @@ async function main(args) {
   const dir = paths.flowDir(flow);
   const specPath = path.join(dir, 'writeup.json');
   if (!fs.existsSync(specPath)) throw new Error(`no ${path.relative(process.cwd(), specPath)}`);
-  const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+  const spec = readJson(specPath);
   const pngs = fs.readdirSync(dir).filter((f) => f.endsWith('.png')).sort();
   validate(spec, pngs.length);
 

@@ -147,15 +147,16 @@ function plan(roster, { run, size, goal = '' }) {
 }
 
 /** A person written new, seated: refused unless a seat of their group is
- *  still open and nobody on the run has their id. */
+ *  still open and nobody on the run has their id. The panel handed in is
+ *  left as it was. */
 function seat(panel, person) {
   const wrong = personProblems(person, panel.groups);
   if (wrong.length) throw new Error(wrong.join('\n'));
   if (panel.people.some((p) => p.id === person.id)) throw new Error(`${person.id} is on this run already`);
   const open = panel.fresh.find((f) => f.group === person.group && f.count > 0);
   if (!open) throw new Error(`no seat is open for a new ${person.group}: ${panel.fresh.filter((f) => f.count).map((f) => `${f.count} ${f.group}`).join(', ') || 'every seat is taken'}`);
-  open.count -= 1;
-  return { ...panel, people: [...panel.people, { ...person, fresh: true }], fresh: panel.fresh.filter((f) => f.count > 0) };
+  const fresh = panel.fresh.map((f) => (f === open ? { ...f, count: f.count - 1 } : f)).filter((f) => f.count > 0);
+  return { ...panel, people: [...panel.people, { ...person, fresh: true }], fresh };
 }
 
 /** A value as one shell word. */
